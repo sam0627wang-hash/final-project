@@ -1,0 +1,556 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+// Builds every screen of the 3D version in code: the HUD (stat bars, day, objective, prompt),
+// the event card, the character select screen and the ending screen.
+// It reuses the original EventCardUI, CharacterSelectUI and StatBarUI scripts.
+public class GameUI3D
+{
+    public static readonly Color Cream = new Color(0.96f, 0.94f, 0.9f, 0.97f);
+    public static readonly Color Dark = new Color(0.17f, 0.18f, 0.23f);
+    public static readonly Color ButtonBlue = new Color(0.30f, 0.43f, 0.96f);   // (old style, kept for reference)
+    public static readonly Color ButtonFace = new Color(0.995f, 0.985f, 0.96f);
+    public const string GainHex = "#1B8F5A";   // dark green, readable on the light buttons
+    public const string LossHex = "#C62828";   // dark red
+
+    // Light "paper" button: cream face, dark border, soft drop shadow, warm highlight on hover
+    public static void StyleButton(Button btn, Color textColor)
+    {
+        var img = btn.GetComponent<Image>();
+        img.color = ButtonFace;
+
+        var shadow = btn.GetComponent<Shadow>();
+        if (shadow == null || shadow is Outline) shadow = btn.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.28f);
+        shadow.effectDistance = new Vector2(0f, -5f);
+
+        var outline = btn.GetComponent<Outline>();
+        if (outline == null) outline = btn.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.17f, 0.18f, 0.23f, 0.85f);
+        outline.effectDistance = new Vector2(2f, -2f);
+
+        var colors = btn.colors;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(1f, 0.92f, 0.74f);
+        colors.selectedColor = Color.white;
+        colors.pressedColor = new Color(0.9f, 0.8f, 0.6f);
+        colors.disabledColor = new Color(0.8f, 0.8f, 0.8f, 0.6f);
+        colors.fadeDuration = 0.08f;
+        btn.colors = colors;
+
+        var label = btn.GetComponentInChildren<TMP_Text>();
+        if (label != null) label.color = textColor;
+    }
+
+    public Canvas canvas;
+    public GameObject hudRoot;
+    public TMP_Text dayText;
+    public StatBarUI moneyBar, energyBar, gradeBar, moodBar;
+    public GameObject objectiveRoot;
+    public TMP_Text objectiveText;
+    public GameObject promptRoot;
+    public TMP_Text promptText;
+    public Button skipButton;
+    public TMP_Text skipLabel;
+    public TMP_Text bannerText;
+    public TMP_Text toastText;
+
+    public EventCardUI cardUI;
+    public CharacterSelectUI characterUI;
+    public AppearanceUI appearanceUI;
+    public PhoneUI phone;
+    public Button phoneButton;
+    public GameObject phoneBadge;
+    public TMP_Text phoneBadgeText;
+    public TMP_Text scooterHud;
+
+    public GameObject endingPanel;
+    public TMP_Text endingTitle, endingBody, leaderboardText;
+    public Button restartButton;
+
+    Button buttonTemplate;
+
+    public static GameUI3D Build()
+    {
+        var ui = new GameUI3D();
+        ui.BuildAll();
+        return ui;
+    }
+
+    void BuildAll()
+    {
+        if (Object.FindFirstObjectByType<EventSystem>() == null)
+        {
+            var es = new GameObject("EventSystem", typeof(EventSystem));
+            var module = es.AddComponent<InputSystemUIInputModule>();
+            module.AssignDefaultActions();
+        }
+
+        var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        canvas = canvasGo.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        var scaler = canvasGo.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+        var root = canvasGo.transform;
+
+        // button template (kept under an inactive holder so copies come out active)
+        var holder = new GameObject("Templates", typeof(RectTransform));
+        holder.transform.SetParent(root, false);
+        holder.SetActive(false);
+        buttonTemplate = MakeButton(holder.transform, "Button");
+
+        BuildHud(root);
+        BuildCard(root);
+        BuildCharacterSelect(root);
+        appearanceUI = AppearanceUI.Build(root, buttonTemplate);
+        phone = PhoneUI.Build(root);
+        BuildEnding(root);
+
+        bannerText = Text(root, "Banner", "", 120f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        PlaceAt(bannerText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 120f), new Vector2(1200f, 200f));
+        bannerText.outlineWidth = 0.2f;
+        bannerText.outlineColor = new Color32(0, 0, 0, 200);
+        bannerText.gameObject.SetActive(false);
+
+        toastText = Text(root, "Toast", "", 40f, new Color(1f, 0.9f, 0.4f), TextAlignmentOptions.Center, FontStyles.Bold);
+        PlaceAt(toastText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 230f), new Vector2(1400f, 80f));
+        toastText.outlineWidth = 0.25f;
+        toastText.outlineColor = new Color32(0, 0, 0, 255);
+        toastText.gameObject.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ HUD
+
+    void BuildHud(Transform root)
+    {
+        hudRoot = new GameObject("HUD", typeof(RectTransform));
+        hudRoot.transform.SetParent(root, false);
+        Stretch((RectTransform)hudRoot.transform);
+
+        // top bar
+        var top = Panel(hudRoot.transform, "TopBar", new Color(0f, 0f, 0f, 0.5f));
+        var trt = top.rectTransform;
+        trt.anchorMin = new Vector2(0f, 1f);
+        trt.anchorMax = new Vector2(1f, 1f);
+        trt.pivot = new Vector2(0.5f, 1f);
+        trt.sizeDelta = new Vector2(0f, 150f);
+        trt.anchoredPosition = Vector2.zero;
+
+        dayText = Text(top.transform, "DayText", "", 32f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        var drt = dayText.rectTransform;
+        drt.anchorMin = new Vector2(0f, 1f);
+        drt.anchorMax = new Vector2(1f, 1f);
+        drt.pivot = new Vector2(0.5f, 1f);
+        drt.sizeDelta = new Vector2(0f, 50f);
+        drt.anchoredPosition = new Vector2(0f, -8f);
+
+        var row = new GameObject("Bars", typeof(RectTransform));
+        row.transform.SetParent(top.transform, false);
+        var rrt = (RectTransform)row.transform;
+        rrt.anchorMin = new Vector2(0f, 0f);
+        rrt.anchorMax = new Vector2(1f, 0f);
+        rrt.pivot = new Vector2(0.5f, 0f);
+        rrt.offsetMin = new Vector2(60f, 12f);
+        rrt.offsetMax = new Vector2(-60f, 87f);
+        var h = row.AddComponent<HorizontalLayoutGroup>();
+        h.spacing = 40f;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = true;
+        h.childForceExpandHeight = true;
+
+        moneyBar = MakeBar(row.transform, "Money", new Color(0.95f, 0.75f, 0.2f));
+        energyBar = MakeBar(row.transform, "Energy", new Color(0.3f, 0.8f, 0.4f));
+        gradeBar = MakeBar(row.transform, "Grade", new Color(0.35f, 0.6f, 0.95f));
+        moodBar = MakeBar(row.transform, "Mood", new Color(0.9f, 0.45f, 0.7f));
+
+        // objective box (top left)
+        var obj = Panel(hudRoot.transform, "Objective", new Color(0f, 0f, 0f, 0.55f));
+        objectiveRoot = obj.gameObject;
+        var ort = obj.rectTransform;
+        ort.anchorMin = ort.anchorMax = new Vector2(0f, 1f);
+        ort.pivot = new Vector2(0f, 1f);
+        ort.sizeDelta = new Vector2(600f, 170f);
+        ort.anchoredPosition = new Vector2(30f, -170f);
+        objectiveText = Text(obj.transform, "Text", "", 28f, Color.white, TextAlignmentOptions.TopLeft, FontStyles.Normal);
+        Stretch(objectiveText.rectTransform, 20f, 14f);
+        objectiveText.richText = true;
+
+        // interaction prompt (bottom middle)
+        var prompt = Panel(hudRoot.transform, "Prompt", new Color(0f, 0f, 0f, 0.6f));
+        promptRoot = prompt.gameObject;
+        var prt = prompt.rectTransform;
+        prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0f);
+        prt.pivot = new Vector2(0.5f, 0f);
+        prt.sizeDelta = new Vector2(1000f, 76f);
+        prt.anchoredPosition = new Vector2(0f, 180f);
+        promptText = Text(prompt.transform, "Text", "", 32f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        Stretch(promptText.rectTransform, 16f, 6f);
+        promptText.richText = true;
+        promptRoot.SetActive(false);
+
+        // skip button (bottom right)
+        skipButton = Object.Instantiate(buttonTemplate, hudRoot.transform);
+        skipButton.name = "SkipButton";
+        var srt = (RectTransform)skipButton.transform;
+        srt.anchorMin = srt.anchorMax = new Vector2(1f, 0f);
+        srt.pivot = new Vector2(1f, 0f);
+        srt.sizeDelta = new Vector2(420f, 120f);
+        srt.anchoredPosition = new Vector2(-30f, 30f);
+        skipLabel = skipButton.GetComponentInChildren<TMP_Text>();
+        skipLabel.richText = true;
+        skipButton.gameObject.SetActive(false);
+
+        // controls hint (bottom left)
+        var help = Text(hudRoot.transform, "Controls",
+            "WASD: move    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: scooter    Tab: phone",
+            22f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.BottomLeft, FontStyles.Normal);
+        var hrt = help.rectTransform;
+        hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0f);
+        hrt.pivot = new Vector2(0f, 0f);
+        hrt.sizeDelta = new Vector2(1200f, 40f);
+        hrt.anchoredPosition = new Vector2(30f, 24f);
+        help.outlineWidth = 0.2f;
+        help.outlineColor = new Color32(0, 0, 0, 255);
+
+        // phone button with an unread badge (bottom left, above the controls)
+        phoneButton = Object.Instantiate(buttonTemplate, hudRoot.transform);
+        phoneButton.name = "PhoneButton";
+        var pbt = (RectTransform)phoneButton.transform;
+        pbt.anchorMin = pbt.anchorMax = new Vector2(0f, 0f);
+        pbt.pivot = new Vector2(0f, 0f);
+        pbt.sizeDelta = new Vector2(210f, 80f);
+        pbt.anchoredPosition = new Vector2(30f, 80f);
+        phoneButton.GetComponentInChildren<TMP_Text>().text = "Phone  [Tab]";
+        var badgeImg = Panel(phoneButton.transform, "Badge", new Color(0.92f, 0.15f, 0.15f));
+        var brt = badgeImg.rectTransform;
+        brt.anchorMin = brt.anchorMax = new Vector2(1f, 1f);
+        brt.pivot = new Vector2(0.5f, 0.5f);
+        brt.sizeDelta = new Vector2(40f, 40f);
+        brt.anchoredPosition = new Vector2(-4f, -4f);
+        badgeImg.raycastTarget = false;
+        phoneBadgeText = Text(badgeImg.transform, "Count", "1", 24f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        Stretch(phoneBadgeText.rectTransform);
+        phoneBadge = badgeImg.gameObject;
+        phoneBadge.SetActive(false);
+
+        // scooter status (fuel), shown while you own one
+        scooterHud = Text(hudRoot.transform, "ScooterHud", "", 26f, Color.white, TextAlignmentOptions.BottomLeft, FontStyles.Bold);
+        var srt2 = scooterHud.rectTransform;
+        srt2.anchorMin = srt2.anchorMax = new Vector2(0f, 0f);
+        srt2.pivot = new Vector2(0f, 0f);
+        srt2.sizeDelta = new Vector2(600f, 40f);
+        srt2.anchoredPosition = new Vector2(260f, 100f);
+        scooterHud.outlineWidth = 0.25f;
+        scooterHud.outlineColor = new Color32(0, 0, 0, 255);
+        scooterHud.richText = true;
+
+        hudRoot.SetActive(false);
+    }
+
+    StatBarUI MakeBar(Transform parent, string statName, Color fill)
+    {
+        var go = new GameObject(statName + "Bar", typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+
+        var label = Text(go.transform, "Label", statName, 26f, Color.white, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        var lrt = label.rectTransform;
+        lrt.anchorMin = new Vector2(0f, 0.5f);
+        lrt.anchorMax = new Vector2(1f, 1f);
+        lrt.offsetMin = Vector2.zero;
+        lrt.offsetMax = Vector2.zero;
+
+        var sliderGo = new GameObject("Slider", typeof(RectTransform));
+        sliderGo.transform.SetParent(go.transform, false);
+        var srt = (RectTransform)sliderGo.transform;
+        srt.anchorMin = new Vector2(0f, 0f);
+        srt.anchorMax = new Vector2(1f, 0.42f);
+        srt.offsetMin = Vector2.zero;
+        srt.offsetMax = Vector2.zero;
+
+        var bg = Panel(sliderGo.transform, "Background", new Color(1f, 1f, 1f, 0.18f));
+        Stretch(bg.rectTransform);
+
+        var area = new GameObject("Fill Area", typeof(RectTransform));
+        area.transform.SetParent(sliderGo.transform, false);
+        Stretch((RectTransform)area.transform);
+
+        var fillImg = Panel(area.transform, "Fill", fill);
+        fillImg.rectTransform.sizeDelta = Vector2.zero;
+
+        var slider = sliderGo.AddComponent<Slider>();
+        slider.fillRect = fillImg.rectTransform;
+        slider.handleRect = null;
+        slider.targetGraphic = null;
+        slider.transition = Selectable.Transition.None;
+        slider.interactable = false;
+        slider.direction = Slider.Direction.LeftToRight;
+        slider.minValue = 0f;
+        slider.maxValue = 100f;
+        slider.value = 0f;
+
+        var bar = go.AddComponent<StatBarUI>();
+        bar.slider = slider;
+        bar.label = label;
+        bar.statName = statName;
+        return bar;
+    }
+
+    // ------------------------------------------------------------------ event card
+
+    void BuildCard(Transform root)
+    {
+        var panel = Panel(root, "EventCard", Cream);
+        var rt = panel.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(1400f, 580f);
+        rt.anchoredPosition = new Vector2(0f, -60f);
+        VLayout(panel.gameObject, 30, 15f);
+
+        var title = Text(panel.transform, "Title", "", 50f, Dark, TextAlignmentOptions.Center, FontStyles.Bold);
+        Height(title.gameObject, 70f);
+        var body = Text(panel.transform, "Body", "", 34f, Dark, TextAlignmentOptions.Center, FontStyles.Normal);
+        body.richText = true;
+        Height(body.gameObject, 210f);
+
+        var choices = new GameObject("Choices", typeof(RectTransform));
+        choices.transform.SetParent(panel.transform, false);
+        var h = choices.AddComponent<HorizontalLayoutGroup>();
+        h.spacing = 15f;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = true;
+        h.childForceExpandHeight = true;
+        Height(choices, 170f);
+
+        cardUI = panel.gameObject.AddComponent<EventCardUI>();
+        cardUI.titleText = title;
+        cardUI.bodyText = body;
+        cardUI.choiceContainer = choices.transform;
+        cardUI.choiceButtonPrefab = buttonTemplate;
+        cardUI.gainColor = GainHex;   // the buttons are light now, so use the dark preview colours
+        cardUI.lossColor = LossHex;
+        panel.gameObject.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ character select
+
+    void BuildCharacterSelect(Transform root)
+    {
+        var overlay = Panel(root, "CharacterSelect", new Color(0.08f, 0.1f, 0.16f, 0.88f));
+        Stretch(overlay.rectTransform);
+
+        var panel = Panel(overlay.transform, "Panel", Cream);
+        var rt = panel.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(1500f, 920f);
+        VLayout(panel.gameObject, 36, 14f);
+
+        var title = Text(panel.transform, "Title", "", 60f, Dark, TextAlignmentOptions.Center, FontStyles.Bold);
+        Height(title.gameObject, 90f);
+
+        var desc = Text(panel.transform, "Description", "", 28f, Dark, TextAlignmentOptions.TopLeft, FontStyles.Normal);
+        Height(desc.gameObject, 400f);
+
+        var info = Text(panel.transform, "HowToPlay",
+            "Survive 30 days of college life. Walk around campus to eat, work and deal with whatever happens.\nTalk to your friends once a day and keep every stat above zero!",
+            26f, new Color(0.3f, 0.32f, 0.4f), TextAlignmentOptions.Center, FontStyles.Italic);
+        Height(info.gameObject, 80f);
+
+        // name row
+        var nameRow = new GameObject("NameRow", typeof(RectTransform));
+        nameRow.transform.SetParent(panel.transform, false);
+        var nh = nameRow.AddComponent<HorizontalLayoutGroup>();
+        nh.spacing = 20f;
+        nh.childAlignment = TextAnchor.MiddleCenter;
+        nh.childControlWidth = true;
+        nh.childControlHeight = true;
+        nh.childForceExpandWidth = false;
+        nh.childForceExpandHeight = true;
+        Height(nameRow, 70f);
+
+        var nameLabel = Text(nameRow.transform, "Label", "Your name:", 30f, Dark, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
+        Width(nameLabel.gameObject, 220f);
+        var input = MakeInputField(nameRow.transform);
+        Width(input.gameObject, 520f);
+
+        // character buttons
+        var buttons = new GameObject("Buttons", typeof(RectTransform));
+        buttons.transform.SetParent(panel.transform, false);
+        var bh = buttons.AddComponent<HorizontalLayoutGroup>();
+        bh.spacing = 30f;
+        bh.childControlWidth = true;
+        bh.childControlHeight = true;
+        bh.childForceExpandWidth = true;
+        bh.childForceExpandHeight = true;
+        Height(buttons, 130f);
+
+        characterUI = overlay.gameObject.AddComponent<CharacterSelectUI>();
+        characterUI.titleText = title;
+        characterUI.descText = desc;
+        characterUI.buttonContainer = buttons.transform;
+        characterUI.buttonPrefab = buttonTemplate;
+        characterUI.nameInput = input;
+        overlay.gameObject.SetActive(false);
+    }
+
+    TMP_InputField MakeInputField(Transform parent)
+    {
+        var go = new GameObject("NameInput", typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        go.GetComponent<Image>().color = Color.white;
+
+        var area = new GameObject("Text Area", typeof(RectTransform), typeof(RectMask2D));
+        area.transform.SetParent(go.transform, false);
+        var art = (RectTransform)area.transform;
+        Stretch(art, 14f, 6f);
+
+        var placeholder = Text(area.transform, "Placeholder", "Player", 30f, new Color(0.55f, 0.55f, 0.6f), TextAlignmentOptions.MidlineLeft, FontStyles.Italic);
+        Stretch(placeholder.rectTransform);
+        var text = Text(area.transform, "Text", "", 30f, Dark, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
+        Stretch(text.rectTransform);
+
+        go.SetActive(false); // assign everything before the input field's OnEnable runs
+        var input = go.AddComponent<TMP_InputField>();
+        input.textViewport = art;
+        input.textComponent = text;
+        input.placeholder = placeholder;
+        input.characterLimit = 12;
+        input.targetGraphic = go.GetComponent<Image>();
+        go.SetActive(true);
+        return input;
+    }
+
+    // ------------------------------------------------------------------ ending
+
+    void BuildEnding(Transform root)
+    {
+        var overlay = Panel(root, "Ending", new Color(0f, 0f, 0f, 0.75f));
+        Stretch(overlay.rectTransform);
+        endingPanel = overlay.gameObject;
+
+        var panel = Panel(overlay.transform, "Panel", Cream);
+        var rt = panel.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(1300f, 920f);
+        VLayout(panel.gameObject, 36, 12f);
+
+        endingTitle = Text(panel.transform, "Title", "", 56f, Dark, TextAlignmentOptions.Center, FontStyles.Bold);
+        Height(endingTitle.gameObject, 90f);
+        endingBody = Text(panel.transform, "Body", "", 32f, Dark, TextAlignmentOptions.Center, FontStyles.Normal);
+        endingBody.richText = true;
+        Height(endingBody.gameObject, 270f);
+        leaderboardText = Text(panel.transform, "Leaderboard", "", 28f, Dark, TextAlignmentOptions.Center, FontStyles.Normal);
+        leaderboardText.richText = true;
+        Height(leaderboardText.gameObject, 320f);
+
+        var row = new GameObject("ButtonRow", typeof(RectTransform));
+        row.transform.SetParent(panel.transform, false);
+        var h = row.AddComponent<HorizontalLayoutGroup>();
+        h.childAlignment = TextAnchor.MiddleCenter;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = false;
+        h.childForceExpandHeight = true;
+        Height(row, 110f);
+
+        restartButton = Object.Instantiate(buttonTemplate, row.transform);
+        restartButton.name = "RestartButton";
+        Width(restartButton.gameObject, 420f);
+        restartButton.GetComponentInChildren<TMP_Text>().text = "Play Again";
+
+        endingPanel.SetActive(false);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    Button MakeButton(Transform parent, string name)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+        go.transform.SetParent(parent, false);
+        ((RectTransform)go.transform).sizeDelta = new Vector2(300f, 120f);
+        var img = go.GetComponent<Image>();
+        var btn = go.GetComponent<Button>();
+        btn.targetGraphic = img;
+        go.GetComponent<LayoutElement>().minWidth = 80f;
+
+        var label = Text(go.transform, "Text", "Button", 30f, Dark, TextAlignmentOptions.Center, FontStyles.Bold);
+        Stretch(label.rectTransform, 12f, 8f);
+        label.richText = true;
+        StyleButton(btn, Dark);
+        return btn;
+    }
+
+    public static TextMeshProUGUI Text(Transform parent, string name, string text, float size, Color color,
+                                       TextAlignmentOptions align, FontStyles style)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var t = go.AddComponent<TextMeshProUGUI>();
+        t.text = text;
+        t.fontSize = size;
+        t.color = color;
+        t.alignment = align;
+        t.fontStyle = style;
+        t.raycastTarget = false;
+        return t;
+    }
+
+    static Image Panel(Transform parent, string name, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var img = go.GetComponent<Image>();
+        img.color = color;
+        return img;
+    }
+
+    static void Stretch(RectTransform rt, float padX = 0f, float padY = 0f)
+    {
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = new Vector2(padX, padY);
+        rt.offsetMax = new Vector2(-padX, -padY);
+    }
+
+    static void PlaceAt(RectTransform rt, Vector2 anchor, Vector2 pos, Vector2 size)
+    {
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = size;
+        rt.anchoredPosition = pos;
+    }
+
+    static void VLayout(GameObject go, int padding, float spacing)
+    {
+        var v = go.AddComponent<VerticalLayoutGroup>();
+        v.padding = new RectOffset(padding, padding, padding, padding);
+        v.spacing = spacing;
+        v.childAlignment = TextAnchor.UpperCenter;
+        v.childControlWidth = true;
+        v.childControlHeight = true;
+        v.childForceExpandWidth = true;
+        v.childForceExpandHeight = false;
+    }
+
+    static void Height(GameObject go, float h)
+    {
+        var le = go.GetComponent<LayoutElement>();
+        if (le == null) le = go.AddComponent<LayoutElement>();
+        le.preferredHeight = h;
+    }
+
+    static void Width(GameObject go, float w)
+    {
+        var le = go.GetComponent<LayoutElement>();
+        if (le == null) le = go.AddComponent<LayoutElement>();
+        le.preferredWidth = w;
+    }
+}

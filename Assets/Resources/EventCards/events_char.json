@@ -1,0 +1,65 @@
+{
+  "events": [
+    {
+      "id": "x_r01", "only": "renter",
+      "title": "Noisy Roommate", "text": "Your roommate brought friends over again. It's loud and you have an early class.",
+      "choices": [
+        { "label": "Talk to them", "effect": { "mood": -5, "energy": -5 } },
+        { "label": "Use earplugs", "effect": { "energy": -10 } },
+        { "label": "Crash elsewhere", "effect": { "money": -100, "energy": 5 } }
+      ]
+    },
+    {
+      "id": "x_r02", "only": "renter",
+      "title": "Empty Fridge", "text": "Your fridge is nearly empty. NT$400 of groceries would cover several meals.",
+      "choices": [
+        { "label": "Cook at home", "effect": { "money": -400, "energy": -8, "mood": 3 } },
+        { "label": "Eat out daily", "effect": { "money": -250, "energy": 3 } },
+        { "label": "Instant noodles", "effect": { "money": -60, "energy": -8, "mood": -5 } }
+      ]
+    },
+    {
+      "id": "x_c01", "only": "commuter",
+      "title": "Late Bus", "text": "Your bus is late and you're about to miss your first class.",
+      "choices": [
+        { "label": "Take a taxi", "effect": { "money": -250, "mood": 3 } },
+        { "label": "Run for it", "effect": { "energy": -12 } },
+        { "label": "Skip class", "effect": { "grade": -8, "mood": 3 } }
+      ]
+    },
+    {
+      "id": "x_c02", "only": "commuter",
+      "title": "Mom's Dinner", "text": "Mom cooked a feast when you got home, but you still have a report to write.",
+      "choices": [
+        { "label": "Enjoy the meal", "effect": { "energy": 8, "mood": 12, "grade": -3 } },
+        { "label": "Eat and write", "effect": { "energy": 3, "mood": 3, "grade": 3 } },
+        { "label": "Rush the report", "effect": { "grade": 6, "mood": -4 } }
+      ]
+    },
+    {
+      "id": "x_w01", "only": "worker",
+      "title": "Overtime Offer", "text": "Your boss is short-staffed tonight: 3 hours of overtime at NT$190 an hour.",
+      "choices": [
+        { "label": "Accept", "effect": { "money": 570, "energy": -15, "grade": -3 } },
+        { "label": "Decline", "effect": { "mood": -3 } }
+      ]
+    },
+    {
+      "id": "x_w02", "only": "worker",
+      "title": "Shift Conflict", "text": "Next week's shift clashes with a required class.",
+      "choices": [
+        { "label": "Swap shifts", "effect": { "mood": -5, "energy": -5 } },
+        { "label": "Take leave", "effect": { "money": -300, "grade": 5 } },
+        { "label": "Skip class", "effect": { "money": 300, "grade": -10 } }
+      ]
+    },
+    {
+      "id": "x_w03", "only": "worker",
+      "title": "Payday", "text": "It's payday. NT$1,800 just hit your bank account.",
+      "choices": [
+        { "label": "Save it all", "effect": { "money": 1800 } },
+        { "label": "Celebrate", "effect": { "money": 1300, "mood": 15 } }
+      ]
+    }
+  ]
+}

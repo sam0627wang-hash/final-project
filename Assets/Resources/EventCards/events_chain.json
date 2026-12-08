@@ -1,0 +1,129 @@
+{
+  "events": [
+    {
+      "id": "y01", "title": "Midnight Gaming", "text": "Your friends invite you to a late-night gaming session. Just one more match...",
+      "choices": [
+        { "label": "Play all night", "effect": { "mood": 15, "energy": -15 }, "sets": "sleepless" },
+        { "label": "One match, then bed", "effect": { "mood": 5, "energy": -3 } },
+        { "label": "Go to sleep", "effect": { "energy": 8 } }
+      ]
+    },
+    {
+      "id": "y02", "title": "Spicy Street Food", "text": "A street vendor is selling a famous spicy dish for NT$90. The line is long.",
+      "choices": [
+        {
+          "label": "Try it", "effect": { "money": -90 },
+          "outcomes": [
+            { "chance": 70, "text": "Delicious! Easily the best meal this week.", "effect": { "mood": 10, "energy": 3 } },
+            { "chance": 30, "text": "Your stomach regrets it almost immediately.", "effect": { "energy": -15 }, "sets": "sick" }
+          ]
+        },
+        { "label": "Walk past", "effect": { "mood": -2 } }
+      ]
+    },
+    {
+      "id": "y03", "title": "Scratch Card", "text": "A scratch card costs NT$100. The top prize is NT$2,000. Feeling lucky?",
+      "choices": [
+        {
+          "label": "Buy one", "effect": { "money": -100 },
+          "outcomes": [
+            { "chance": 8, "text": "You won the NT$2,000 prize!", "effect": { "money": 2000, "mood": 20 } },
+            { "chance": 92, "text": "Nothing. Better luck next time.", "effect": { "mood": -3 } }
+          ]
+        },
+        { "label": "Save the money", "effect": { } }
+      ]
+    },
+    {
+      "id": "y04", "title": "Lend Money", "text": "A friend asks to borrow NT$500 until next week.",
+      "choices": [
+        {
+          "label": "Lend it", "effect": { "money": -500 },
+          "outcomes": [
+            { "chance": 50, "text": "They paid you back, plus a thank-you drink!", "effect": { "money": 560, "mood": 8 } },
+            { "chance": 50, "text": "Weeks pass and they never mention it again.", "effect": { "mood": -8 } }
+          ]
+        },
+        { "label": "Politely refuse", "effect": { "mood": -4 } }
+      ]
+    },
+    {
+      "id": "y05", "title": "Surprise Rain", "text": "Dark clouds roll in and you forgot your umbrella.",
+      "choices": [
+        {
+          "label": "Run for it", "effect": { "energy": -5 },
+          "outcomes": [
+            { "chance": 40, "text": "You got soaked and caught a chill.", "effect": { "energy": -8 }, "sets": "cold" },
+            { "chance": 60, "text": "You made it with only wet shoes.", "effect": { "mood": -2 } }
+          ]
+        },
+        { "label": "Buy an umbrella", "effect": { "money": -150 } },
+        { "label": "Wait it out", "effect": { "grade": -3, "mood": -1 } }
+      ]
+    },
+    {
+      "id": "y06", "title": "Study Group", "text": "Classmates are forming a study group before the next exam.",
+      "choices": [
+        {
+          "label": "Join", "effect": { "grade": 6, "energy": -6, "mood": 3 },
+          "outcomes": [
+            { "chance": 25, "text": "Someone shares perfect notes!", "effect": { "grade": 5 } },
+            { "chance": 75, "text": "", "effect": { } }
+          ]
+        },
+        { "label": "Study alone", "effect": { "grade": 4, "energy": -4 } },
+        { "label": "Skip it", "effect": { "mood": 2, "grade": -2 } }
+      ]
+    },
+    {
+      "id": "y07", "title": "Lost Wallet", "text": "You reach for your wallet and it's gone.",
+      "choices": [
+        {
+          "label": "Retrace your steps", "effect": { "energy": -8 },
+          "outcomes": [
+            { "chance": 55, "text": "Found it at the cafeteria counter!", "effect": { "mood": 5 } },
+            { "chance": 45, "text": "It's gone for good.", "effect": { "money": -400, "mood": -6 } }
+          ]
+        },
+        { "label": "Cancel cards, move on", "effect": { "money": -100, "mood": -5 } }
+      ]
+    },
+    {
+      "id": "y90", "requires": "sleepless", "title": "Zombie Mode", "text": "Last night's gaming session is catching up with you. You can barely keep your eyes open.",
+      "choices": [
+        { "label": "Coffee and push on", "effect": { "money": -60, "energy": -5, "grade": 2 } },
+        { "label": "Nap in class", "effect": { "grade": -6, "energy": 10 } },
+        { "label": "Skip class and sleep", "effect": { "grade": -10, "energy": 20, "mood": 3 } }
+      ]
+    },
+    {
+      "id": "y91", "requires": "sick", "title": "Stomach Trouble", "text": "Your stomach is still upset from that street food.",
+      "choices": [
+        { "label": "See a doctor", "effect": { "money": -250, "energy": 8 } },
+        { "label": "Rest at home", "effect": { "energy": 4, "grade": -4 } },
+        { "label": "Ignore it", "effect": { "energy": -12 } }
+      ]
+    },
+    {
+      "id": "y92", "requires": "cold", "title": "Sniffles", "text": "That rain has turned into a proper cold.",
+      "choices": [
+        { "label": "Buy cold medicine", "effect": { "money": -120, "energy": 4 } },
+        { "label": "Sleep it off", "effect": { "energy": 6, "grade": -3 } },
+        { "label": "Keep going", "effect": { "energy": -10 } }
+      ]
+    },
+    {
+      "id": "y93", "requires": "late_fee", "title": "Late Fee", "text": "The office charges a late fee because you delayed your payment.",
+      "choices": [
+        { "label": "Pay it", "effect": { "money": -300, "mood": -3 } },
+        {
+          "label": "Argue for a waiver", "effect": { "energy": -5 },
+          "outcomes": [
+            { "chance": 35, "text": "They waive the fee. Phew.", "effect": { "mood": 5 } },
+            { "chance": 65, "text": "No luck. You pay the fee anyway.", "effect": { "money": -300, "mood": -5 } }
+          ]
+        }
+      ]
+    }
+  ]
+}

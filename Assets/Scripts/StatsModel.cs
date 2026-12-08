@@ -1,0 +1,51 @@
+using UnityEngine;
+
+// The four stats and how they change. Independent of any UI.
+public class StatsModel
+{
+    public const int MaxMoney = 30000;
+    public const int MaxStat = 100;
+
+    public int Money = 12000;
+    public int Energy = 80;
+    public int Grade = 60;
+    public int Mood = 70;
+
+    public int TotalSpent; // total spending, shown on the ending screen
+
+    public StatsModel() { }
+
+    public StatsModel(CharacterProfile p)
+    {
+        Money = p.money;
+        Energy = p.energy;
+        Grade = p.grade;
+        Mood = p.mood;
+    }
+
+    // A copy, used by the day planner to preview a plan without changing the real stats
+    public StatsModel Clone()
+    {
+        return (StatsModel)MemberwiseClone();
+    }
+
+    public void Apply(Effect e)
+    {
+        if (e == null) return;
+        if (e.money < 0) TotalSpent += -e.money;
+        Money = Mathf.Min(Money + e.money, MaxMoney);
+        Energy = Mathf.Clamp(Energy + e.energy, 0, MaxStat);
+        Grade = Mathf.Clamp(Grade + e.grade, 0, MaxStat);
+        Mood = Mathf.Clamp(Mood + e.mood, 0, MaxStat);
+    }
+
+    // Returns null if still alive, otherwise the reason you failed
+    public string CheckFail()
+    {
+        if (Money <= 0) return "You ran out of money and had to go home early.";
+        if (Energy <= 0) return "You collapsed from exhaustion and ended up in the hospital.";
+        if (Grade <= 0) return "Your grades collapsed and your professor told you to drop the course.";
+        if (Mood <= 0) return "Your mood hit rock bottom and you decided to take time off.";
+        return null;
+    }
+}
