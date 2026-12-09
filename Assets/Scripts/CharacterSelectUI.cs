@@ -15,6 +15,7 @@ public class CharacterSelectUI : MonoBehaviour
 
     [Tooltip("OPTIONAL. UI > Input Field - TextMeshPro. Used for the leaderboard name.")]
     public TMP_InputField nameInput;
+    public Action<Button, CharacterProfile> styleProfileButton;
 
     // The name typed by the player (cleaned up). Falls back to "Player".
     public string PlayerName
@@ -31,19 +32,27 @@ public class CharacterSelectUI : MonoBehaviour
 
     public void Show(CharacterProfile[] profiles, Action<CharacterProfile> onPicked)
     {
-        titleText.text = "Choose Your Character";
+        if (titleText != null) titleText.text = "Choose Your Character";
 
-        var sb = new StringBuilder();
-        foreach (var p in profiles) sb.AppendLine(p.Summary()).AppendLine();
-        descText.text = sb.ToString().TrimEnd();
+        if (descText != null)
+        {
+            var sb = new StringBuilder();
+            foreach (var p in profiles) sb.AppendLine(p.Summary()).AppendLine();
+            descText.text = sb.ToString().TrimEnd();
+        }
 
-        foreach (Transform child in buttonContainer) Destroy(child.gameObject);
+        foreach (Transform child in buttonContainer)
+        {
+            child.gameObject.SetActive(false);
+            Destroy(child.gameObject);
+        }
 
         foreach (var p in profiles)
         {
             var profile = p; // avoid closure capturing the loop variable
             var btn = Instantiate(buttonPrefab, buttonContainer);
-            btn.GetComponentInChildren<TMP_Text>().text = profile.displayName;
+            if (styleProfileButton != null) styleProfileButton(btn, profile);
+            else btn.GetComponentInChildren<TMP_Text>().text = profile.displayName;
             btn.onClick.AddListener(() =>
             {
                 gameObject.SetActive(false);

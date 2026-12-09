@@ -14,7 +14,7 @@ public static class DayCards
         };
     }
 
-    public static GameEvent Meal(string kind, CharacterProfile p)
+    public static GameEvent Meal(string kind, CharacterProfile p, bool includeConvenienceStore = true)
     {
         var list = new List<Choice>();
 
@@ -22,7 +22,7 @@ public static class DayCards
         {
             case "Breakfast":
                 list.Add(C("Skip it", energy: -5, mood: -2));
-                list.Add(C("Convenience store", money: -60, energy: 2));
+                if (includeConvenienceStore) list.Add(C("Convenience store", money: -60, energy: 2));
                 list.Add(C("Breakfast shop", money: -90, energy: 4, mood: 3));
                 if (p.homeMeals) list.Add(C("Eat at home", energy: 3, mood: 3));
                 break;
@@ -35,7 +35,7 @@ public static class DayCards
 
             default: // Dinner
                 list.Add(C("Skip it", energy: -8, mood: -4));
-                list.Add(C("Instant noodles", money: -40, energy: 1, mood: -3));
+                if (includeConvenienceStore) list.Add(C("Instant noodles", money: -40, energy: 1, mood: -3));
                 list.Add(C("Set meal", money: -100, energy: 4));
                 list.Add(C("Restaurant", money: -200, energy: 6, mood: 6));
                 if (p.homeMeals) list.Add(C("Eat at home", energy: 6, mood: 4));

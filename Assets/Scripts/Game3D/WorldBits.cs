@@ -5,9 +5,29 @@ public class Place : MonoBehaviour
 {
     public string id;
     public string displayName;
+    public string buildingName;
     public string action;      // shown in the "[E] ..." prompt
     public Vector3 door;       // where the player has to stand
     public GameObject beacon;  // yellow marker shown when this place is a destination
+    Rect buildingBounds;
+
+    public string NearbyName => string.IsNullOrEmpty(buildingName) ? displayName : buildingName;
+
+    public void CacheBuildingBounds()
+    {
+        // The visible footprint catches approaches from the sides as well as the door.
+        var bounds = new Bounds(door, Vector3.zero);
+        foreach (var buildingPart in GetComponentsInChildren<Renderer>())
+            bounds.Encapsulate(buildingPart.bounds);
+        buildingBounds = Rect.MinMaxRect(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z);
+    }
+
+    public float BuildingDistanceSquared(Vector3 position)
+    {
+        float dx = position.x - Mathf.Clamp(position.x, buildingBounds.xMin, buildingBounds.xMax);
+        float dz = position.z - Mathf.Clamp(position.z, buildingBounds.yMin, buildingBounds.yMax);
+        return dx * dx + dz * dz;
+    }
 
     public void SetHighlighted(bool on)
     {
@@ -46,28 +66,5 @@ public class Bob : MonoBehaviour
         transform.localPosition = start + Vector3.up * Mathf.Sin(Time.time * speed) * height;
         if (spin != 0f && GetComponent<Billboard>() == null)
             transform.Rotate(Vector3.up, spin * Time.deltaTime, Space.World);
-    }
-}
-
-// A water jet that rises and falls (the fountain)
-public class FountainJet : MonoBehaviour
-{
-    float baseY, height, phase;
-    Vector3 basePos, baseScale;
-
-    public void Init(float baseOffset, float jetHeight, float phaseOffset)
-    {
-        baseY = baseOffset;
-        height = jetHeight;
-        phase = phaseOffset;
-        basePos = transform.localPosition;
-        baseScale = transform.localScale;
-    }
-
-    void Update()
-    {
-        float h = height * (0.75f + 0.25f * Mathf.Sin(Time.time * 2.2f + phase));
-        transform.localScale = new Vector3(baseScale.x, h * 0.5f, baseScale.z);
-        transform.localPosition = new Vector3(basePos.x, basePos.y - baseScale.y + h * 0.5f, basePos.z);   // bottom stays put
     }
 }

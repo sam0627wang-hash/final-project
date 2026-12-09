@@ -59,6 +59,7 @@ public class GameUI3D
     public TMP_Text toastText;
 
     public EventCardUI cardUI;
+    public CampusInteractionUI interactionUI;
     public CharacterSelectUI characterUI;
     public AppearanceUI appearanceUI;
     public PhoneUI phone;
@@ -106,6 +107,7 @@ public class GameUI3D
 
         BuildHud(root);
         BuildCard(root);
+        interactionUI = CampusInteractionUI.Build(root);
         BuildCharacterSelect(root);
         appearanceUI = AppearanceUI.Build(root, buttonTemplate);
         phone = PhoneUI.Build(root);
@@ -138,7 +140,7 @@ public class GameUI3D
         trt.anchorMin = new Vector2(0f, 1f);
         trt.anchorMax = new Vector2(1f, 1f);
         trt.pivot = new Vector2(0.5f, 1f);
-        trt.sizeDelta = new Vector2(0f, 150f);
+        trt.sizeDelta = new Vector2(0f, 64f);
         trt.anchoredPosition = Vector2.zero;
 
         dayText = Text(top.transform, "DayText", "", 32f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
@@ -149,25 +151,29 @@ public class GameUI3D
         drt.sizeDelta = new Vector2(0f, 50f);
         drt.anchoredPosition = new Vector2(0f, -8f);
 
-        var row = new GameObject("Bars", typeof(RectTransform));
-        row.transform.SetParent(top.transform, false);
-        var rrt = (RectTransform)row.transform;
-        rrt.anchorMin = new Vector2(0f, 0f);
-        rrt.anchorMax = new Vector2(1f, 0f);
-        rrt.pivot = new Vector2(0.5f, 0f);
-        rrt.offsetMin = new Vector2(60f, 12f);
-        rrt.offsetMax = new Vector2(-60f, 87f);
-        var h = row.AddComponent<HorizontalLayoutGroup>();
-        h.spacing = 40f;
-        h.childControlWidth = true;
-        h.childControlHeight = true;
-        h.childForceExpandWidth = true;
-        h.childForceExpandHeight = true;
+        var dock = new GameObject("Bottom Right HUD", typeof(RectTransform));
+        dock.transform.SetParent(hudRoot.transform, false);
+        var dockRect = (RectTransform)dock.transform;
+        dockRect.anchorMin = dockRect.anchorMax = new Vector2(1f, 0f);
+        dockRect.pivot = new Vector2(1f, 0f);
+        dockRect.sizeDelta = new Vector2(420f, 0f);
+        dockRect.anchoredPosition = new Vector2(-30f, 30f);
+        VLayout(dock, 0, 14f);
+        dock.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        moneyBar = MakeBar(row.transform, "Money", new Color(0.95f, 0.75f, 0.2f));
-        energyBar = MakeBar(row.transform, "Energy", new Color(0.3f, 0.8f, 0.4f));
-        gradeBar = MakeBar(row.transform, "Grade", new Color(0.35f, 0.6f, 0.95f));
-        moodBar = MakeBar(row.transform, "Mood", new Color(0.9f, 0.45f, 0.7f));
+        var bars = Panel(dock.transform, "Status Bars", new Color(0f, 0f, 0f, 0.62f));
+        bars.raycastTarget = false;
+        var grid = bars.gameObject.AddComponent<GridLayoutGroup>();
+        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        grid.constraintCount = 2;
+        grid.padding = new RectOffset(18, 18, 14, 14);
+        grid.cellSize = new Vector2(184f, 46f);
+        grid.spacing = new Vector2(16f, 12f);
+
+        moneyBar = MakeBar(bars.transform, "Money", new Color(0.95f, 0.75f, 0.2f));
+        energyBar = MakeBar(bars.transform, "Energy", new Color(0.3f, 0.8f, 0.4f));
+        gradeBar = MakeBar(bars.transform, "Grade", new Color(0.35f, 0.6f, 0.95f));
+        moodBar = MakeBar(bars.transform, "Mood", new Color(0.9f, 0.45f, 0.7f));
 
         // objective box (top left)
         var obj = Panel(hudRoot.transform, "Objective", new Color(0f, 0f, 0f, 0.55f));
@@ -176,7 +182,7 @@ public class GameUI3D
         ort.anchorMin = ort.anchorMax = new Vector2(0f, 1f);
         ort.pivot = new Vector2(0f, 1f);
         ort.sizeDelta = new Vector2(600f, 170f);
-        ort.anchoredPosition = new Vector2(30f, -170f);
+        ort.anchoredPosition = new Vector2(30f, -82f);
         objectiveText = Text(obj.transform, "Text", "", 28f, Color.white, TextAlignmentOptions.TopLeft, FontStyles.Normal);
         Stretch(objectiveText.rectTransform, 20f, 14f);
         objectiveText.richText = true;
@@ -187,21 +193,19 @@ public class GameUI3D
         var prt = prompt.rectTransform;
         prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0f);
         prt.pivot = new Vector2(0.5f, 0f);
-        prt.sizeDelta = new Vector2(1000f, 76f);
+        prt.sizeDelta = new Vector2(120f, 56f);
         prt.anchoredPosition = new Vector2(0f, 180f);
-        promptText = Text(prompt.transform, "Text", "", 32f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        promptText = Text(prompt.transform, "Text", "", 27f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
         Stretch(promptText.rectTransform, 16f, 6f);
+        promptText.textWrappingMode = TextWrappingModes.NoWrap;
+        promptText.overflowMode = TextOverflowModes.Ellipsis;
         promptText.richText = true;
         promptRoot.SetActive(false);
 
         // skip button (bottom right)
-        skipButton = Object.Instantiate(buttonTemplate, hudRoot.transform);
+        skipButton = Object.Instantiate(buttonTemplate, dock.transform);
         skipButton.name = "SkipButton";
-        var srt = (RectTransform)skipButton.transform;
-        srt.anchorMin = srt.anchorMax = new Vector2(1f, 0f);
-        srt.pivot = new Vector2(1f, 0f);
-        srt.sizeDelta = new Vector2(420f, 120f);
-        srt.anchoredPosition = new Vector2(-30f, 30f);
+        Height(skipButton.gameObject, 120f);
         skipLabel = skipButton.GetComponentInChildren<TMP_Text>();
         skipLabel.richText = true;
         skipButton.gameObject.SetActive(false);
@@ -258,7 +262,7 @@ public class GameUI3D
         var go = new GameObject(statName + "Bar", typeof(RectTransform));
         go.transform.SetParent(parent, false);
 
-        var label = Text(go.transform, "Label", statName, 26f, Color.white, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        var label = Text(go.transform, "Label", statName, 22f, Color.white, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         var lrt = label.rectTransform;
         lrt.anchorMin = new Vector2(0f, 0.5f);
         lrt.anchorMax = new Vector2(1f, 1f);
@@ -269,7 +273,7 @@ public class GameUI3D
         sliderGo.transform.SetParent(go.transform, false);
         var srt = (RectTransform)sliderGo.transform;
         srt.anchorMin = new Vector2(0f, 0f);
-        srt.anchorMax = new Vector2(1f, 0.42f);
+        srt.anchorMax = new Vector2(1f, 0.25f);
         srt.offsetMin = Vector2.zero;
         srt.offsetMax = Vector2.zero;
 
@@ -343,61 +347,114 @@ public class GameUI3D
 
     void BuildCharacterSelect(Transform root)
     {
-        var overlay = Panel(root, "CharacterSelect", new Color(0.08f, 0.1f, 0.16f, 0.88f));
+        var overlay = Panel(root, "CharacterSelect", Color.clear);
         Stretch(overlay.rectTransform);
 
-        var panel = Panel(overlay.transform, "Panel", Cream);
-        var rt = panel.rectTransform;
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(1500f, 920f);
-        VLayout(panel.gameObject, 36, 14f);
+        Color navy = new Color(0.06f, 0.13f, 0.17f);
+        Color ivory = new Color(0.97f, 0.95f, 0.90f);
+        Color pale = new Color(0.75f, 0.83f, 0.83f);
 
-        var title = Text(panel.transform, "Title", "", 60f, Dark, TextAlignmentOptions.Center, FontStyles.Bold);
-        Height(title.gameObject, 90f);
+        var hero = Panel(overlay.transform, "CampusTitle", new Color(navy.r, navy.g, navy.b, 0.88f));
+        Frame(hero.rectTransform, 0.045f, 0.69f, 0.52f, 0.91f);
+        var location = Text(hero.transform, "Location", "NATIONAL CHUNG CHENG UNIVERSITY",
+            24f, pale, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Frame(location.rectTransform, 0.055f, 0.66f, 0.95f, 0.90f);
+        var title = Text(hero.transform, "Title", "Campus Life", 64f, ivory,
+            TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Frame(title.rectTransform, 0.055f, 0.12f, 0.95f, 0.65f);
 
-        var desc = Text(panel.transform, "Description", "", 28f, Dark, TextAlignmentOptions.TopLeft, FontStyles.Normal);
-        Height(desc.gameObject, 400f);
+        var panel = Panel(overlay.transform, "ProfilePanel", navy);
+        Frame(panel.rectTransform, 0f, 0f, 1f, 0.48f);
+        var divider = Panel(panel.transform, "Divider", new Color(0.38f, 0.75f, 0.66f));
+        Frame(divider.rectTransform, 0f, 0.989f, 1f, 1f);
 
-        var info = Text(panel.transform, "HowToPlay",
-            "Survive 30 days of college life. Walk around campus to eat, work and deal with whatever happens.\nTalk to your friends once a day and keep every stat above zero!",
-            26f, new Color(0.3f, 0.32f, 0.4f), TextAlignmentOptions.Center, FontStyles.Italic);
-        Height(info.gameObject, 80f);
+        var heading = Text(panel.transform, "Heading", "Choose your character", 40f, ivory,
+            TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Frame(heading.rectTransform, 0.045f, 0.79f, 0.59f, 0.96f);
+        var nameLabel = Text(panel.transform, "NameLabel", "PLAYER NAME", 22f, pale,
+            TextAlignmentOptions.MidlineRight, FontStyles.Bold);
+        Frame(nameLabel.rectTransform, 0.59f, 0.79f, 0.748f, 0.96f);
+        var input = MakeInputField(panel.transform);
+        input.GetComponent<Image>().color = ivory;
+        Frame((RectTransform)input.transform, 0.763f, 0.81f, 0.955f, 0.935f);
 
-        // name row
-        var nameRow = new GameObject("NameRow", typeof(RectTransform));
-        nameRow.transform.SetParent(panel.transform, false);
-        var nh = nameRow.AddComponent<HorizontalLayoutGroup>();
-        nh.spacing = 20f;
-        nh.childAlignment = TextAnchor.MiddleCenter;
-        nh.childControlWidth = true;
-        nh.childControlHeight = true;
-        nh.childForceExpandWidth = false;
-        nh.childForceExpandHeight = true;
-        Height(nameRow, 70f);
-
-        var nameLabel = Text(nameRow.transform, "Label", "Your name:", 30f, Dark, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
-        Width(nameLabel.gameObject, 220f);
-        var input = MakeInputField(nameRow.transform);
-        Width(input.gameObject, 520f);
-
-        // character buttons
-        var buttons = new GameObject("Buttons", typeof(RectTransform));
+        var buttons = new GameObject("Profiles", typeof(RectTransform), typeof(HorizontalLayoutGroup));
         buttons.transform.SetParent(panel.transform, false);
-        var bh = buttons.AddComponent<HorizontalLayoutGroup>();
-        bh.spacing = 30f;
-        bh.childControlWidth = true;
-        bh.childControlHeight = true;
-        bh.childForceExpandWidth = true;
-        bh.childForceExpandHeight = true;
-        Height(buttons, 130f);
+        Frame((RectTransform)buttons.transform, 0.045f, 0.08f, 0.955f, 0.77f);
+        var layout = buttons.GetComponent<HorizontalLayoutGroup>();
+        layout.spacing = 22f;
+        layout.childControlWidth = layout.childControlHeight = true;
+        layout.childForceExpandWidth = layout.childForceExpandHeight = true;
 
         characterUI = overlay.gameObject.AddComponent<CharacterSelectUI>();
-        characterUI.titleText = title;
-        characterUI.descText = desc;
         characterUI.buttonContainer = buttons.transform;
         characterUI.buttonPrefab = buttonTemplate;
         characterUI.nameInput = input;
+        characterUI.styleProfileButton = StyleProfileCard;
         overlay.gameObject.SetActive(false);
+    }
+
+    static void StyleProfileCard(Button button, CharacterProfile profile)
+    {
+        Color accent;
+        string detail;
+        switch (profile.id)
+        {
+            case "commuter":
+                accent = new Color(0.13f, 0.35f, 0.53f);
+                detail = "Free meals at home. Pay bus fare and spend more energy on the commute.";
+                break;
+            case "worker":
+                accent = new Color(0.51f, 0.28f, 0.12f);
+                detail = "Earn NT$" + profile.hourlyWage + "/hour. Longer shifts cost energy and grades.";
+                break;
+            default:
+                accent = new Color(0.15f, 0.38f, 0.32f);
+                detail = "Start with the most cash. Budget for every meal.";
+                break;
+        }
+
+        button.GetComponent<Outline>().enabled = false;
+        button.GetComponent<Image>().color = new Color(0.96f, 0.94f, 0.89f);
+        var colors = button.colors;
+        colors.highlightedColor = new Color(0.79f, 0.97f, 0.93f);
+        colors.selectedColor = colors.highlightedColor;
+        colors.pressedColor = new Color(0.66f, 0.85f, 0.81f);
+        button.colors = colors;
+
+        var strip = Panel(button.transform, "Accent", accent);
+        strip.raycastTarget = false;
+        Frame(strip.rectTransform, 0f, 0.975f, 1f, 1f);
+
+        var label = button.GetComponentInChildren<TMP_Text>();
+        label.text = profile.displayName;
+        label.alignment = TextAlignmentOptions.MidlineLeft;
+        label.fontSize = 39f;
+        Frame(label.rectTransform, 0.075f, 0.70f, 0.925f, 0.92f);
+
+        var balance = Text(button.transform, "StartingCash", "NT$" + profile.money.ToString("N0") + " starting cash",
+            26f, accent, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Frame(balance.rectTransform, 0.075f, 0.55f, 0.925f, 0.70f);
+
+        var description = Text(button.transform, "ProfileDetail", detail, 27f, Dark,
+            TextAlignmentOptions.TopLeft, FontStyles.Normal);
+        Frame(description.rectTransform, 0.075f, 0.23f, 0.925f, 0.51f);
+
+        var next = Text(button.transform, "Action", "Customize  >", 25f, accent,
+            TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Frame(next.rectTransform, 0.075f, 0.055f, 0.925f, 0.21f);
+    }
+
+    static void Frame(RectTransform rect, float left, float bottom, float right, float top)
+    {
+        rect.anchorMin = new Vector2(left, bottom);
+        rect.anchorMax = new Vector2(right, top);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        var text = rect.GetComponent<TMP_Text>();
+        if (text == null) return;
+        text.enableAutoSizing = true;
+        text.fontSizeMin = text.fontSize * 0.6f;
+        text.fontSizeMax = text.fontSize;
     }
 
     TMP_InputField MakeInputField(Transform parent)

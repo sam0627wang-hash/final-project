@@ -81,7 +81,7 @@ public class CampusFriend
             new CampusFriend
             {
                 id = "alex", name = "Alex", role = "Roommate",
-                position = new Vector3(-14f, 0f, 8f), yaw = 120f,      // by the Administration Building
+                position = new Vector3(17.75f, 0f, -1.2f), yaw = 280f,  // by the Administration Building
                 // laid-back roommate: teal tee, jeans, black spiky hair, headphones always on
                 look = new PlayerAppearance(skin: 2, hairStyle: 4, hairColor: 0, shirt: 9, pants: 0, body: 1, accessory: 3),
                 moods = new[]
@@ -105,7 +105,7 @@ public class CampusFriend
             new CampusFriend
             {
                 id = "jamie", name = "Jamie", role = "Senior",
-                position = new Vector3(8f, 0f, 14f), yaw = 200f,       // on the library steps
+                position = new Vector3(-19f, 0f, 9.5f), yaw = 100f, // by the library entrance
                 // studious senior: purple shirt, khakis, dark brown bun, glasses
                 look = new PlayerAppearance(skin: 1, hairStyle: 3, hairColor: 1, shirt: 4, pants: 2, body: 0, accessory: 1),
                 moods = new[]
@@ -129,7 +129,7 @@ public class CampusFriend
             new CampusFriend
             {
                 id = "riley", name = "Riley", role = "Classmate",
-                position = new Vector3(10f, 0f, -4f), yaw = 230f,      // by the fountain
+                position = new Vector3(10.3f, 0f, 5.8f), yaw = 230f,   // by the fountain
                 // cheerful classmate: pink top, navy pants, blonde ponytail
                 look = new PlayerAppearance(skin: 0, hairStyle: 2, hairColor: 3, shirt: 8, pants: 4, body: 0, accessory: 0),
                 moods = new[]

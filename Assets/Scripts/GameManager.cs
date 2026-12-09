@@ -130,10 +130,13 @@ public class GameManager : MonoBehaviour
     void ShowDayEvent()
     {
         GameEvent ev;
-        switch (Milestones.Today(day, totalDays))
+        var milestone = Milestones.Today(day, totalDays);
+        switch (milestone)
         {
-            case Milestones.Kind.Midterm: ev = Milestones.Exam(false, stats); break;
-            case Milestones.Kind.Final:   ev = Milestones.Exam(true, stats); break;
+            case Milestones.Kind.LinearAlgebra:
+            case Milestones.Kind.Calculus:
+            case Milestones.Kind.Programming:
+            case Milestones.Kind.Final:   ev = Milestones.Exam(milestone, stats); break;
             case Milestones.Kind.Tuition: ev = Milestones.Tuition(profile); break;
             default:
                 ev = database.DrawFollowUp(flags);   // yesterday's choices come back to haunt you

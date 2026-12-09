@@ -17,10 +17,17 @@ public class PhoneSnapshot
     public List<string> todayPlan = new List<string>();
     public List<string> upcoming = new List<string>();
 
-    public class Pin { public string name; public Vector3 pos; public bool target; public bool home; }
+    public class Pin
+    {
+        public string name;
+        public Vector3 pos;
+        public bool target, home, streetVendor, landmark;
+        public int labelSide;
+    }
     public List<Pin> pins = new List<Pin>();
     public List<Rect> roads = new List<Rect>();
     public List<Rect> buildings = new List<Rect>();
+    public List<Vector3[]> lakeOutlines = new List<Vector3[]>();
     public Vector3 playerPos;
     public float playerYaw;
     public bool hasScooterPos;
@@ -35,7 +42,7 @@ public class PhoneSnapshot
 // Messages, Map, Wallet, Friends, Schedule and Scooter.
 public class PhoneUI : MonoBehaviour
 {
-    struct Message { public string from, text, time; public Color color; }
+    struct Message { public string from, text, time; public Color color; public bool unread; }
     struct Transaction { public string what, time; public int amount; }
 
     readonly List<Message> messages = new List<Message>();
@@ -43,6 +50,7 @@ public class PhoneUI : MonoBehaviour
     public int Unread { get; private set; }
     public bool IsOpen { get { return gameObject.activeSelf; } }
     public Action onUnreadChanged;
+    public Action onClosed;
     public Func<PhoneSnapshot> provider;
 
     PhoneSnapshot data = new PhoneSnapshot();
@@ -52,6 +60,9 @@ public class PhoneUI : MonoBehaviour
     GameObject home;
     readonly Dictionary<string, GameObject> apps = new Dictionary<string, GameObject>();
     string currentApp = "";
+    string activeThread;
+    readonly Sprite[] appGlyphs = new Sprite[6];
+    Sprite roundedSurface;
     TMP_Text badge;
     GameObject badgeRoot;
     float refreshTimer;
@@ -60,16 +71,27 @@ public class PhoneUI : MonoBehaviour
     RectTransform messageList, walletList;
     TMP_Text walletBalance, walletSpent, friendsText, scheduleText, scooterText;
     Image fuelFill;
-    RectTransform mapArea, mapDynamic;
-    Image playerMarker, scooterMarker;
+    RectTransform mapDynamic, playerMarker, scooterMarker, selectionMarker;
+    TMP_Text mapPlaceName, mapPlaceInfo;
+    PhoneSnapshot.Pin selectedMapPin;
+    bool mapNeedsLayout;
 
     static readonly Color Bezel = new Color(0.07f, 0.07f, 0.09f);
     static readonly Color ScreenBg = new Color(0.95f, 0.96f, 0.98f);
     static readonly Color Ink = new Color(0.12f, 0.14f, 0.2f);
-    static readonly Color Soft = new Color(0.45f, 0.48f, 0.56f);
+    static readonly Color Soft = new Color(0.36f, 0.42f, 0.49f);
+    static readonly Color ChatAccent = new Color(0.10f, 0.37f, 0.35f);
+    static readonly Color ChatSurface = new Color(0.88f, 0.95f, 0.92f);
 
-    const float MapSize = 400f;
-    const float WorldSize = 170f;   // the map shows x and z from -85 to 85
+    const float MapWidth = 424f;
+    const float MapHeight = 510f;
+    static readonly Rect MapLabelArea = new Rect(-MapWidth * 0.5f + 8f, -MapHeight * 0.5f + 8f, MapWidth - 16f, MapHeight - 16f);
+    static readonly Color MapLand = new Color32(232, 239, 225, 255);
+    static readonly Color MapTarget = new Color32(249, 189, 57, 255);
+    static readonly Color MapPlayer = new Color32(45, 106, 204, 255);
+    static readonly Color MapScooter = new Color32(203, 96, 47, 255);
+    static float MapScale => Mathf.Min((MapWidth - 32f) / CampusWorld.MapBounds.width,
+        (MapHeight - 30f) / CampusWorld.MapBounds.height);
 
     // ------------------------------------------------------------------ building
 
@@ -113,7 +135,7 @@ public class PhoneUI : MonoBehaviour
         Anchor(bar.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(0f, 64f));
         title = Txt(bar.transform, "Home", 30f, Ink, TextAlignmentOptions.Center, FontStyles.Bold);
         Stretch(title.rectTransform, 0f, 0f, 0f, 0f);
-        var back = Btn(bar.transform, "< Back", Soft, 24f, () => ShowApp(""));
+        var back = Btn(bar.transform, "< Back", Soft, 24f, GoBack);
         back.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0f);
         Anchor((RectTransform)back.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(120f, 50f));
         back.GetComponentInChildren<TMP_Text>().richText = false;
@@ -122,6 +144,7 @@ public class PhoneUI : MonoBehaviour
         close.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0f);
         Anchor((RectTransform)close.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(56f, 50f));
 
+        LoadIconSprites();
         BuildHome();
         BuildMessages();
         BuildMap();
@@ -150,33 +173,48 @@ public class PhoneUI : MonoBehaviour
         Stretch(rt, 0f, 0f, 0f, 104f);
         home = page;
 
-        var greet = Txt(rt, "Good morning!", 26f, Soft, TextAlignmentOptions.Center, FontStyles.Italic);
-        Anchor(greet.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f), new Vector2(0f, 40f));
+        var appsHeading = Txt(rt, "Campus apps", 30f, Ink, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Anchor(appsHeading.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -21f), new Vector2(-50f, 44f));
 
         string[] names = { "Messages", "Map", "Wallet", "Friends", "Schedule", "Scooter" };
         Color[] colors =
         {
-            new Color(0.02f, 0.78f, 0.33f), new Color(0.2f, 0.5f, 0.95f), new Color(0.95f, 0.7f, 0.15f),
-            new Color(0.95f, 0.45f, 0.65f), new Color(0.55f, 0.35f, 0.85f), new Color(0.95f, 0.45f, 0.15f)
+            ChatAccent, new Color(0.18f, 0.36f, 0.64f), new Color(0.53f, 0.35f, 0.12f),
+            new Color(0.56f, 0.21f, 0.39f), new Color(0.38f, 0.28f, 0.59f), new Color(0.65f, 0.31f, 0.15f)
         };
-        string[] glyphs = { "Msg", "Map", "$", "Fr", "Cal", "Go" };
         for (int i = 0; i < names.Length; i++)
         {
             int col = i % 3, row = i / 3;
             string app = names[i];
-            var icon = Btn(rt, glyphs[i], Color.white, 34f, () => ShowApp(app));
-            icon.GetComponent<Image>().color = colors[i];
+            var icon = Btn(rt, "", Ink, 22f, () => ShowApp(app));
+            var background = icon.GetComponent<Image>();
+            ApplyRoundedSurface(background);
+            background.color = Color.white;
             var irt = (RectTransform)icon.transform;
             Anchor(irt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2((col - 1) * 140f, -90f - row * 190f), new Vector2(104f, 104f));
-            var label = Txt(rt, app, 22f, Ink, TextAlignmentOptions.Center, FontStyles.Normal);
-            Anchor(label.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2((col - 1) * 140f, -200f - row * 190f), new Vector2(140f, 32f));
+                new Vector2((col - 1) * 142f, -84f - row * 162f), new Vector2(128f, 148f));
+
+            var tile = Img(irt, "Icon tile", Color.Lerp(Color.white, colors[i], 0.16f));
+            ApplyRoundedSurface(tile);
+            Anchor(tile.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -12f), new Vector2(86f, 86f));
+            if (appGlyphs[i] != null)
+            {
+                var glyph = Img(tile.transform, "App symbol", colors[i]);
+                glyph.sprite = appGlyphs[i];
+                Stretch(glyph.rectTransform, 13f, 13f, 13f, 13f);
+            }
+            var label = icon.GetComponentInChildren<TMP_Text>();
+            label.text = app;
+            Anchor(label.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 9f), new Vector2(124f, 39f));
 
             if (app == "Messages")
             {
                 var b = Img(irt, "Badge", new Color(0.92f, 0.15f, 0.15f));
-                Anchor(b.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-6f, -6f), new Vector2(38f, 38f));
+                ApplyRoundedSurface(b);
+                Anchor(b.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-11f, -9f), new Vector2(33f, 33f));
                 badge = Txt(b.transform, "0", 22f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
                 Stretch(badge.rectTransform, 0f, 0f, 0f, 0f);
                 badgeRoot = b.gameObject;
@@ -242,20 +280,56 @@ public class PhoneUI : MonoBehaviour
     void BuildMap()
     {
         var page = AppPage("Map");
-        var frame = Img(page, "MapFrame", new Color(0.42f, 0.62f, 0.38f));
-        mapArea = frame.rectTransform;
-        Anchor(mapArea, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(MapSize, MapSize));
+        var frame = Img(page, "Campus map", MapLand);
+        ApplyRoundedSurface(frame);
+        Anchor(frame.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -14f), new Vector2(MapWidth, MapHeight));
         frame.gameObject.AddComponent<RectMask2D>();
 
-        var dyn = new GameObject("Dynamic", typeof(RectTransform));
-        dyn.transform.SetParent(mapArea, false);
-        mapDynamic = (RectTransform)dyn.transform;
+        var layers = new GameObject("Map layers", typeof(RectTransform));
+        layers.transform.SetParent(frame.transform, false);
+        mapDynamic = (RectTransform)layers.transform;
         Stretch(mapDynamic, 0f, 0f, 0f, 0f);
 
-        var legend = Txt(page, "<color=#FFD84D>Yellow</color> = where to go     <color=#2E7DF6>Blue</color> = you     <color=#F07A2A>Orange</color> = scooter",
-            19f, Ink, TextAlignmentOptions.Center, FontStyles.Normal);
-        legend.richText = true;
-        Anchor(legend.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -MapSize - 24f), new Vector2(-20f, 60f));
+        var compass = Img(frame.transform, "Compass", new Color32(245, 248, 240, 255));
+        ApplyRoundedSurface(compass);
+        Anchor(compass.rectTransform, Vector2.one, Vector2.one, Vector2.one,
+            new Vector2(-12f, -12f), new Vector2(34f, 52f));
+        var north = Txt(compass.transform, "N\n▲", 16f, ChatAccent, TextAlignmentOptions.Center, FontStyles.Bold);
+        Stretch(north.rectTransform, 0f, 0f, 0f, 0f);
+
+        var details = Img(page, "Selected place", Color.white);
+        ApplyRoundedSurface(details);
+        Anchor(details.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -MapHeight - 26f), new Vector2(MapWidth, 96f));
+        mapPlaceName = Txt(details.transform, "", 24f, Ink, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Stretch(mapPlaceName.rectTransform, 16f, 44f, 16f, 7f);
+        mapPlaceName.textWrappingMode = TextWrappingModes.NoWrap;
+        mapPlaceName.overflowMode = TextOverflowModes.Ellipsis;
+        mapPlaceInfo = Txt(details.transform, "", 18f, Soft, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
+        Stretch(mapPlaceInfo.rectTransform, 16f, 10f, 16f, 48f);
+
+        AddMapLegend(page, -132f, "你的位置", MapPlayer);
+        AddMapLegend(page, 0f, "目前目標", MapTarget);
+        AddMapLegend(page, 132f, "停放機車", MapScooter);
+        var hint = Txt(page, "點選地標查看名稱與距離", 17f, Soft, TextAlignmentOptions.Center, FontStyles.Normal);
+        Anchor(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -MapHeight - 178f), new Vector2(MapWidth, 31f));
+    }
+
+    void AddMapLegend(RectTransform page, float x, string text, Color markerColor)
+    {
+        var entry = new GameObject("Map legend entry", typeof(RectTransform));
+        entry.transform.SetParent(page, false);
+        var rect = (RectTransform)entry.transform;
+        Anchor(rect, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(x, -MapHeight - 134f), new Vector2(122f, 38f));
+        var dot = Img(rect, "Legend marker", markerColor);
+        ApplyRoundedSurface(dot);
+        Anchor(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(5f, 0f), new Vector2(13f, 13f));
+        var label = Txt(rect, text, 17f, Soft, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Stretch(label.rectTransform, 24f, 0f, 0f, 0f);
     }
 
     // ------------------------------------------------------------------ open / close / apps
@@ -266,25 +340,34 @@ public class PhoneUI : MonoBehaviour
     {
         gameObject.SetActive(true);
         ShowApp("");
-        Refresh();
     }
 
     public void Close()
     {
+        if (!IsOpen) return;
         gameObject.SetActive(false);
+        onClosed?.Invoke();
+    }
+
+    void GoBack()
+    {
+        if (activeThread != null) ShowApp("Messages");
+        else ShowApp("");
     }
 
     void ShowApp(string app)
     {
         currentApp = app;
+        activeThread = null;
+        if (app == "Map") mapNeedsLayout = true;
         home.SetActive(app == "");
         foreach (var kv in apps) kv.Value.SetActive(kv.Key == app);
         backButton.SetActive(app != "");
         title.text = app == "" ? "Home" : app;
-        if (app == "Messages" && Unread > 0)
+        if (app == "Messages")
         {
-            Unread = 0;
-            if (onUnreadChanged != null) onUnreadChanged();
+            FillMessages();
+            ScrollMessagesTo(top: true);
         }
         Refresh();
     }
@@ -303,15 +386,17 @@ public class PhoneUI : MonoBehaviour
     {
         if (provider != null) data = provider() ?? data;
         if (statusClock != null) statusClock.text = data.clock;
-        if (badgeRoot != null)
-        {
-            badgeRoot.SetActive(Unread > 0);
-            badge.text = Unread > 9 ? "9+" : Unread.ToString();
-        }
+        RefreshUnreadBadge();
         switch (currentApp)
         {
-            case "Messages": FillMessages(); break;
-            case "Map": FillMap(); break;
+            case "Map":
+                if (mapNeedsLayout)
+                {
+                    RebuildMap();
+                    mapNeedsLayout = false;
+                }
+                UpdateMapMarkers();
+                break;
             case "Wallet": FillWallet(); break;
             case "Friends": FillFriends(); break;
             case "Schedule": FillSchedule(); break;
@@ -319,18 +404,26 @@ public class PhoneUI : MonoBehaviour
         }
     }
 
+    void RefreshUnreadBadge()
+    {
+        if (badgeRoot == null) return;
+        badgeRoot.SetActive(Unread > 0);
+        badge.text = Unread > 9 ? "9+" : Unread.ToString();
+    }
+
     // ------------------------------------------------------------------ data from the game
 
     public void AddMessage(string from, string text, Color color, string time)
     {
-        messages.Insert(0, new Message { from = from, text = text, color = color, time = time });
+        bool readingThread = IsOpen && currentApp == "Messages" && activeThread == from;
+        messages.Insert(0, new Message { from = from, text = text, color = color, time = time, unread = !readingThread });
         if (messages.Count > 40) messages.RemoveAt(messages.Count - 1);
-        if (!(IsOpen && currentApp == "Messages"))
+        UpdateUnread();
+        if (IsOpen && currentApp == "Messages" && (activeThread == null || readingThread))
         {
-            Unread++;
-            if (onUnreadChanged != null) onUnreadChanged();
+            FillMessages();
+            ScrollMessagesTo(top: activeThread == null);
         }
-        if (IsOpen && currentApp == "Messages") FillMessages();
     }
 
     public void AddTransaction(string what, int amount, string time)
@@ -343,22 +436,128 @@ public class PhoneUI : MonoBehaviour
     {
         messages.Clear();
         transactions.Clear();
-        Unread = 0;
-        if (onUnreadChanged != null) onUnreadChanged();
+        activeThread = null;
+        UpdateUnread();
     }
 
     // ------------------------------------------------------------------ filling the apps
 
+    void UpdateUnread()
+    {
+        int count = 0;
+        foreach (var message in messages)
+            if (message.unread) count++;
+        if (count == Unread) return;
+        Unread = count;
+        onUnreadChanged?.Invoke();
+        RefreshUnreadBadge();
+    }
+
+    void OpenThread(string sender)
+    {
+        activeThread = sender;
+        title.text = sender;
+        for (int i = 0; i < messages.Count; i++)
+        {
+            var message = messages[i];
+            if (message.from != sender || !message.unread) continue;
+            message.unread = false;
+            messages[i] = message;
+        }
+        UpdateUnread();
+        FillMessages();
+        ScrollMessagesTo(top: false);
+    }
+
+    void ScrollMessagesTo(bool top)
+    {
+        Canvas.ForceUpdateCanvases();
+        var scroll = messageList.parent.GetComponent<ScrollRect>();
+        scroll.StopMovement();
+        scroll.verticalNormalizedPosition = top ? 1f : 0f;
+    }
+
     void FillMessages()
     {
         Clear(messageList);
-        if (messages.Count == 0) { Row(messageList, "<i>No messages yet.</i>", 60f, Color.clear); return; }
-        foreach (var m in messages)
+        if (activeThread != null)
         {
-            string hex = ColorUtility.ToHtmlStringRGB(m.color);
-            Row(messageList, "<b><color=#" + hex + ">" + m.from + "</color></b>  <size=75%><color=#8A90A0>" + m.time + "</color></size>\n" + m.text,
-                0f, Color.white);
+            for (int i = messages.Count - 1; i >= 0; i--)
+                if (messages[i].from == activeThread) AddChatBubble(messages[i]);
+            return;
         }
+
+        if (messages.Count == 0) { Row(messageList, "No messages yet.", 60f, Color.clear); return; }
+
+        var shown = new HashSet<string>();
+        foreach (var message in messages)
+        {
+            if (!shown.Add(message.from)) continue;
+            int unread = messages.FindAll(m => m.from == message.from && m.unread).Count;
+            AddConversationRow(message, unread);
+        }
+    }
+
+    void AddConversationRow(Message message, int unread)
+    {
+        string sender = message.from;
+        var button = Btn(messageList, sender, Ink, 23f, () => OpenThread(sender));
+        var rect = (RectTransform)button.transform;
+        rect.gameObject.AddComponent<LayoutElement>().preferredHeight = 97f;
+        var face = button.GetComponent<Image>();
+        face.color = unread > 0 ? ChatSurface : Color.white;
+        ApplyRoundedSurface(face);
+
+        var avatar = Img(rect, "Sender initial", Color.Lerp(message.color, Color.white, 0.62f));
+        ApplyRoundedSurface(avatar);
+        Anchor(avatar.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(12f, 0f), new Vector2(55f, 55f));
+        var initial = Txt(avatar.transform, string.IsNullOrEmpty(sender) ? "?" : sender.Substring(0, 1),
+            25f, Ink, TextAlignmentOptions.Center, FontStyles.Bold);
+        Stretch(initial.rectTransform, 0f, 0f, 0f, 0f);
+
+        var name = button.GetComponentInChildren<TMP_Text>();
+        name.alignment = TextAlignmentOptions.MidlineLeft;
+        Stretch(name.rectTransform, 79f, 56f, 128f, 13f);
+        name.overflowMode = TextOverflowModes.Ellipsis;
+        name.textWrappingMode = TextWrappingModes.NoWrap;
+
+        var stamp = Txt(rect, message.time, 15f, Soft, TextAlignmentOptions.MidlineRight, FontStyles.Normal);
+        Stretch(stamp.rectTransform, 0f, 56f, 12f, 13f);
+        var preview = Txt(rect, message.text, 19f, Soft, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
+        Stretch(preview.rectTransform, 79f, 12f, unread > 0 ? 55f : 12f, 55f);
+        preview.textWrappingMode = TextWrappingModes.NoWrap;
+        preview.overflowMode = TextOverflowModes.Ellipsis;
+
+        if (unread == 0) return;
+        var count = Img(rect, "Unread counter", ChatAccent);
+        ApplyRoundedSurface(count);
+        Anchor(count.rectTransform, Vector2.right, Vector2.right, Vector2.right, new Vector2(-12f, 16f), new Vector2(31f, 27f));
+        var number = Txt(count.transform, unread.ToString(), 16f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        Stretch(number.rectTransform, 0f, 0f, 0f, 0f);
+    }
+
+    void AddChatBubble(Message message)
+    {
+        var row = new GameObject("Chat message", typeof(RectTransform), typeof(VerticalLayoutGroup));
+        var holder = row.transform;
+        holder.SetParent(messageList, false);
+        var layout = row.GetComponent<VerticalLayoutGroup>();
+        layout.padding = new RectOffset(12, 54, 4, 9);
+        layout.spacing = 4f;
+        layout.childControlWidth = layout.childControlHeight = true;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+
+        Txt(holder, message.time, 16f, Soft, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
+        var bubble = Img(holder, "Incoming message", ChatSurface);
+        ApplyRoundedSurface(bubble);
+        var bubbleLayout = bubble.gameObject.AddComponent<VerticalLayoutGroup>();
+        bubbleLayout.padding = new RectOffset(15, 15, 10, 10);
+        bubbleLayout.childControlWidth = bubbleLayout.childControlHeight = true;
+        bubbleLayout.childForceExpandWidth = true;
+        bubbleLayout.childForceExpandHeight = false;
+        Txt(bubble.transform, message.text, 22f, Ink, TextAlignmentOptions.TopLeft, FontStyles.Normal);
     }
 
     void FillWallet()
@@ -408,8 +607,8 @@ public class PhoneUI : MonoBehaviour
         if (!data.hasScooter)
         {
             fuelFill.rectTransform.anchorMax = new Vector2(0f, 1f);
-            scooterText.text = "<b>You don't have a scooter yet.</b>\n\nBuy a used one at the <b>Scooter Shop</b> at the east end of Da Chi Street (outside the main gate).\n\n" +
-                               "A scooter is much faster than walking. Fill up at the <b>Gas Station</b> at the west end of Da Chi Street.";
+            scooterText.text = "<b>You don't have a scooter yet.</b>\n\nBuy a used one at the <b>Scooter Shop</b> down Da Chi Street, outside the main gate.\n\n" +
+                               "A scooter is much faster than walking. Fill up at the <b>Gas Station</b> farther down the street.";
             return;
         }
         scooterText.text = "<b>Fuel: " + Mathf.RoundToInt(data.fuel) + "%</b>\n\n" +
@@ -418,56 +617,227 @@ public class PhoneUI : MonoBehaviour
                            (data.fuel < 20f ? "\n\n<b><color=#C62828>Low fuel! Go to the Gas Station.</color></b>" : "");
     }
 
-    void FillMap()
+    void RebuildMap()
     {
         Clear(mapDynamic);
-        foreach (var r in data.roads) MapRect(r, new Color(0.62f, 0.62f, 0.64f));
-        foreach (var r in data.buildings) MapRect(r, new Color(0.88f, 0.84f, 0.76f));
-        foreach (var p in data.pins)
+        Color grid = new Color32(121, 150, 122, 32);
+        for (int i = -4; i <= 4; i++)
         {
-            Color c = p.target ? new Color(1f, 0.85f, 0.2f) : p.home ? new Color(0.35f, 0.8f, 0.45f) : Color.white;
-            var dot = Img(mapDynamic, "Pin", c);
-            Anchor(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), MapPos(p.pos), new Vector2(p.target ? 16f : 10f, p.target ? 16f : 10f));
-            var o = dot.gameObject.AddComponent<Outline>();
-            o.effectColor = new Color(0f, 0f, 0f, 0.6f);
-            if (p.target || p.home)
-            {
-                var label = Txt(mapDynamic, p.name, 15f, Ink, TextAlignmentOptions.Center, FontStyles.Bold);
-                Anchor(label.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f), MapPos(p.pos) + new Vector2(0f, 9f), new Vector2(160f, 22f));
-                label.outlineWidth = 0.25f;
-                label.outlineColor = new Color32(255, 255, 255, 255);
-            }
+            MapImage("North-south grid", new Vector2(i * 42f, 0f), new Vector2(1f, MapHeight - 16f), grid);
+            if (i != 0) MapImage("East-west grid", new Vector2(0f, i * 55f), new Vector2(MapWidth - 16f, 1f), grid);
         }
-        if (data.hasScooterPos)
+
+        var water = new GameObject("Lake outlines", typeof(RectTransform), typeof(CanvasRenderer), typeof(CampusMapWater));
+        water.transform.SetParent(mapDynamic, false);
+        Stretch((RectTransform)water.transform, 0f, 0f, 0f, 0f);
+        var waterGraphic = water.GetComponent<CampusMapWater>();
+        waterGraphic.raycastTarget = false;
+        waterGraphic.SetOutlines(data.lakeOutlines, CampusWorld.MapBounds.center, MapScale);
+
+        foreach (var road in data.roads)
+            MapRect("Road edge", road, new Color32(169, 187, 168, 255), Vector2.zero, 2.5f);
+        foreach (var road in data.roads)
+            MapRect("Road", road, new Color32(250, 249, 233, 255), Vector2.zero);
+        foreach (var building in data.buildings)
         {
-            var sc = Img(mapDynamic, "Scooter", new Color(0.94f, 0.48f, 0.16f));
-            Anchor(sc.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), MapPos(data.scooterPos), new Vector2(14f, 14f));
-            sc.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            MapRect("Building shadow", building, new Color32(124, 143, 126, 115), new Vector2(2f, -2f));
+            MapRect("Building footprint", building, new Color32(191, 169, 145, 255), Vector2.zero);
+            MapRect("Building roof", building, new Color32(217, 200, 173, 255), Vector2.zero, -2f);
         }
-        // you: a blue arrow (a square with a pointer)
-        var me = Img(mapDynamic, "You", new Color(0.18f, 0.49f, 0.96f));
-        Anchor(me.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), MapPos(data.playerPos), new Vector2(18f, 18f));
-        me.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -data.playerYaw + 45f);
-        var mo = me.gameObject.AddComponent<Outline>();
-        mo.effectColor = Color.white;
-        mo.effectDistance = new Vector2(2f, -2f);
-        var nose = Img(me.rectTransform, "Nose", Color.white);
-        Anchor(nose.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(7f, 7f));
+
+        var pins = new List<PhoneSnapshot.Pin>(data.pins);
+        pins.Sort((a, b) => MapPinPriority(b).CompareTo(MapPinPriority(a)));
+        selectedMapPin = pins.Find(pin => pin.target);
+        var occupied = new List<Rect> { new Rect(MapWidth * 0.5f - 54f, MapHeight * 0.5f - 70f, 54f, 70f) };
+        foreach (var pin in pins)
+        {
+            Vector2 pos = MapPos(pin.pos);
+            occupied.Add(new Rect(pos - Vector2.one * 8f, Vector2.one * 16f));
+        }
+        if (data.lakeOutlines.Count > 0)
+        {
+            Vector3 lakeCenter = Vector3.zero;
+            foreach (var point in data.lakeOutlines[0]) lakeCenter += point;
+            lakeCenter /= data.lakeOutlines[0].Length;
+            var waterName = Txt(mapDynamic, "寧靜湖", 16f, new Color32(26, 82, 95, 255),
+                TextAlignmentOptions.Center, FontStyles.Bold);
+            Vector2 pos = MapPos(lakeCenter);
+            Vector2 size = new Vector2(66f, 22f);
+            var center = Vector2.one * 0.5f;
+            Anchor(waterName.rectTransform, center, center, center, pos, size);
+            occupied.Add(new Rect(pos - size * 0.5f, size));
+        }
+        foreach (var pin in pins)
+            if (MapPinPriority(pin) > 0) AddMapLabel(pin, occupied);
+
+        var selection = MapImage("Selected marker halo", Vector2.zero, Vector2.one * 28f, new Color32(255, 238, 180, 190));
+        ApplyRoundedSurface(selection);
+        selectionMarker = selection.rectTransform;
+
+        // Add targets last so their larger tap areas win in dense clusters.
+        for (int i = pins.Count - 1; i >= 0; i--) AddMapPin(pins[i]);
+
+        scooterMarker = MapMarker("Parked scooter", MapScooter, 15f);
+        playerMarker = MapMarker("Player location", MapPlayer, 22f);
+        var arrow = Txt(playerMarker, "▲", 13f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        Stretch(arrow.rectTransform, 0f, 0f, 0f, 0f);
     }
 
-    Vector2 MapPos(Vector3 world)
+    static int MapPinPriority(PhoneSnapshot.Pin pin)
     {
-        return new Vector2(world.x / WorldSize * MapSize, world.z / WorldSize * MapSize);
+        if (pin.target) return 3;
+        if (pin.home || pin.landmark) return 2;
+        return pin.streetVendor ? 1 : 0;
     }
 
-    void MapRect(Rect r, Color c)
+    void AddMapLabel(PhoneSnapshot.Pin pin, List<Rect> occupied)
     {
-        var img = Img(mapDynamic, "R", c);
-        Anchor(img.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            MapPos(new Vector3(r.center.x, 0f, r.center.y)), new Vector2(r.width / WorldSize * MapSize, r.height / WorldSize * MapSize));
+        var label = Txt(mapDynamic, pin.name, 16f, Ink, TextAlignmentOptions.Center, FontStyles.Bold);
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.overflowMode = TextOverflowModes.Ellipsis;
+        var size = new Vector2(Mathf.Clamp(label.GetPreferredValues(pin.name).x + 14f, 34f, 135f), 22f);
+        float side = pin.labelSide != 0 ? pin.labelSide : pin.pos.x < 0f ? -1f : 1f;
+        float sideOffset = 10f + size.x * 0.5f;
+        var offsets = new[]
+        {
+            new Vector2(side * sideOffset, 0f),
+            new Vector2(0f, 22f),
+            new Vector2(0f, -22f),
+            new Vector2(-side * sideOffset, 0f)
+        };
+        foreach (var offset in offsets)
+        {
+            Vector2 pos = MapPos(pin.pos) + offset;
+            var rect = new Rect(pos - size * 0.5f, size);
+            if (!MapLabelArea.Contains(rect.min) || !MapLabelArea.Contains(rect.max) ||
+                occupied.Exists(reserved => reserved.Overlaps(rect))) continue;
+
+            var surface = MapImage("Place label", pos, size,
+                pin.target ? new Color32(255, 238, 179, 255) : new Color32(248, 250, 241, 243));
+            ApplyRoundedSurface(surface);
+            label.transform.SetParent(surface.transform, false);
+            Stretch(label.rectTransform, 4f, 0f, 4f, 0f);
+            occupied.Add(new Rect(rect.min - Vector2.one * 2f, rect.size + Vector2.one * 4f));
+            return;
+        }
+
+        label.gameObject.SetActive(false);
+        Destroy(label.gameObject);
+    }
+
+    void AddMapPin(PhoneSnapshot.Pin pin)
+    {
+        var hit = MapImage("Open " + pin.name, MapPos(pin.pos), Vector2.one * 24f, Color.clear);
+        hit.raycastTarget = true;
+        var button = hit.gameObject.AddComponent<Button>();
+        var dotColor = pin.target ? MapTarget : pin.home ? (Color)new Color32(66, 143, 97, 255) :
+            pin.landmark ? ChatAccent : (Color)new Color32(108, 120, 114, 255);
+        var dot = Img(hit.transform, "Place marker", dotColor);
+        ApplyRoundedSurface(dot);
+        Anchor(dot.rectTransform, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero,
+            Vector2.one * (pin.target ? 16f : 10f));
+        AddMapOutline(dot);
+        button.targetGraphic = dot;
+        button.onClick.AddListener(() =>
+        {
+            selectedMapPin = pin;
+            UpdateMapDetails();
+        });
+    }
+
+    RectTransform MapMarker(string name, Color color, float diameter)
+    {
+        var marker = MapImage(name, Vector2.zero, Vector2.one * diameter, color);
+        ApplyRoundedSurface(marker);
+        AddMapOutline(marker);
+        return marker.rectTransform;
+    }
+
+    static void AddMapOutline(Image marker)
+    {
+        var outline = marker.gameObject.AddComponent<Outline>();
+        outline.effectColor = Color.white;
+        outline.effectDistance = new Vector2(1.4f, -1.4f);
+    }
+
+    void UpdateMapMarkers()
+    {
+        playerMarker.anchoredPosition = MapPos(data.playerPos);
+        playerMarker.localRotation = Quaternion.Euler(0f, 0f, -data.playerYaw);
+        scooterMarker.gameObject.SetActive(data.hasScooterPos);
+        if (data.hasScooterPos) scooterMarker.anchoredPosition = MapPos(data.scooterPos);
+        UpdateMapDetails();
+    }
+
+    void UpdateMapDetails()
+    {
+        selectionMarker.gameObject.SetActive(selectedMapPin != null);
+        if (selectedMapPin == null)
+        {
+            mapPlaceName.text = "校園導覽";
+            mapPlaceInfo.text = "";
+            return;
+        }
+
+        selectionMarker.anchoredPosition = MapPos(selectedMapPin.pos);
+        mapPlaceName.text = selectedMapPin.name;
+        Vector3 delta = selectedMapPin.pos - data.playerPos;
+        float meters = new Vector2(delta.x, delta.z).magnitude;
+        string type = selectedMapPin.target ? "目前目標" : selectedMapPin.home ? "住處" : "地標";
+        mapPlaceInfo.text = type + "   ·   直線距離 " + Mathf.RoundToInt(meters) + " m";
+    }
+
+    static Vector2 MapPos(Vector3 world)
+    {
+        return (new Vector2(world.x, world.z) - CampusWorld.MapBounds.center) * MapScale;
+    }
+
+    void MapRect(string name, Rect worldRect, Color color, Vector2 offset, float border = 0f)
+    {
+        Vector2 size = worldRect.size * MapScale + Vector2.one * border;
+        if (size.x <= 0f || size.y <= 0f) return;
+        Vector2 pos = MapPos(new Vector3(worldRect.center.x, 0f, worldRect.center.y));
+        MapImage(name, pos + offset, size, color);
+    }
+
+    Image MapImage(string name, Vector2 pos, Vector2 size, Color color)
+    {
+        var image = Img(mapDynamic, name, color);
+        var center = Vector2.one * 0.5f;
+        Anchor(image.rectTransform, center, center, center, pos, size);
+        return image;
     }
 
     // ------------------------------------------------------------------ helpers
+
+    void LoadIconSprites()
+    {
+        var texture = Resources.Load<Texture2D>("Campus3D/PhoneIcons");
+        if (texture == null || texture.width != texture.height * 7) return;
+        int cell = texture.height;
+        var pivot = new Vector2(0.5f, 0.5f);
+        for (int i = 0; i < appGlyphs.Length; i++)
+            appGlyphs[i] = Sprite.Create(texture, new Rect(i * cell, 0f, cell, cell), pivot, 100f, 0, SpriteMeshType.FullRect);
+
+        float border = cell * 0.25f;
+        roundedSurface = Sprite.Create(texture, new Rect(6 * cell, 0f, cell, cell), pivot, 100f, 0,
+            SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+    }
+
+    void ApplyRoundedSurface(Image image)
+    {
+        if (roundedSurface == null) return;
+        image.sprite = roundedSurface;
+        image.type = Image.Type.Sliced;
+        image.pixelsPerUnitMultiplier = 2.4f;
+    }
+
+    void OnDestroy()
+    {
+        foreach (var glyph in appGlyphs)
+            if (glyph != null) Destroy(glyph);
+        if (roundedSurface != null) Destroy(roundedSurface);
+    }
 
     RectTransform ScrollList(RectTransform parent)
     {
@@ -584,5 +954,45 @@ public class PhoneUI : MonoBehaviour
         rt.pivot = pivot;
         rt.sizeDelta = size;
         rt.anchoredPosition = pos;
+    }
+}
+
+// Draw the same shoreline vertices used by the campus mesh in map coordinates.
+[RequireComponent(typeof(CanvasRenderer))]
+public class CampusMapWater : MaskableGraphic
+{
+    IReadOnlyList<Vector3[]> outlines;
+    Vector2 worldCenter;
+    float scale;
+
+    public void SetOutlines(IReadOnlyList<Vector3[]> lakeOutlines, Vector2 center, float mapScale)
+    {
+        outlines = lakeOutlines;
+        worldCenter = center;
+        scale = mapScale;
+        SetVerticesDirty();
+    }
+
+    protected override void OnPopulateMesh(VertexHelper mesh)
+    {
+        mesh.Clear();
+        if (outlines == null) return;
+        Color32 shallow = new Color32(127, 184, 183, 255);
+        Color32 deep = new Color32(93, 160, 174, 255);
+        foreach (var outline in outlines)
+        {
+            if (outline.Length < 3) continue;
+            Vector2 center = Vector2.zero;
+            foreach (var point in outline) center += new Vector2(point.x, point.z);
+            center /= outline.Length;
+
+            int hub = mesh.currentVertCount;
+            mesh.AddVert((center - worldCenter) * scale, deep, Vector2.zero);
+            foreach (var point in outline)
+                mesh.AddVert((new Vector2(point.x, point.z) - worldCenter) * scale, shallow, Vector2.zero);
+
+            for (int i = 0; i < outline.Length; i++)
+                mesh.AddTriangle(hub, hub + 1 + (i + 1) % outline.Length, hub + 1 + i);
+        }
     }
 }

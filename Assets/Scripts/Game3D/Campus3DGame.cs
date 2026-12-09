@@ -8,10 +8,10 @@ using UnityEngine.Rendering;
 
 // The 3D version of the game. Same rules as the original GameManager, but instead of clicking
 // through menus you walk around campus:
-//   Morning   -> Breakfast: Convenience Store, Breakfast Shop or Home (commuter)
+//   Morning   -> Breakfast: Breakfast Shop or Home (commuter)
 //   (Working student) -> Part-time shift at the Cafe
 //   Noon      -> Lunch: Cafeteria or Restaurant
-//   Evening   -> Dinner: Convenience Store (instant noodles), Cafeteria, Restaurant or Home (commuter)
+//   Evening   -> Dinner: Cafeteria, Restaurant or Home (commuter)
 //   Night     -> Today's event: a classmate with a "!" somewhere on campus,
 //                or the Classroom Building (midterm / final exams) / Administration Building (fees due)
 //   Then go Home to sleep. Survive 30 days.
@@ -23,6 +23,33 @@ public class Campus3DGame : MonoBehaviour
     [Header("Game Settings")]
     public int totalDays = 30;
     public float interactRadius = 3.2f;
+    const float BuildingNameRadius = 5f;
+
+    static readonly Dictionary<string, (string category, Choice[] items)> StreetFoodMenus = new()
+    {
+        [CampusWorld.Qilixiang] = ("飲料菜單", new[] { StreetFood("紅茶", 35, 0, 4) }),
+        [CampusWorld.ChungChengAirport] = ("小吃菜單", new[] { StreetFood("鹹酥雞", 80, 3, 6) }),
+        [CampusWorld.QingHuoTang] = ("甜品菜單", new[]
+        {
+            StreetFood("純正嫩仙草", 40, 1, 4),
+            StreetFood("綜合嫩仙草", 60, 3, 5)
+        }),
+        [CampusWorld.ATangGe] = ("小吃菜單", new[]
+        {
+            StreetFood("爆漿湯包", 65, 6, 3),
+            StreetFood("薄皮生煎", 75, 7, 4)
+        }),
+        [CampusWorld.TeasOriginal] = ("飲料菜單", new[]
+        {
+            StreetFood("甘蔗青茶", 50, 1, 5),
+            StreetFood("古早味鮮奶茶", 65, 2, 6)
+        })
+    };
+
+    static Choice StreetFood(string label, int price, int energy, int mood)
+    {
+        return new Choice { label = label, effect = new Effect { money = -price, energy = energy, mood = mood } };
+    }
 
     enum State { Select, Customize, Walking, Card, Minigame, Ended }
 
@@ -53,11 +80,11 @@ public class Campus3DGame : MonoBehaviour
     PlayerAppearance appearance = new PlayerAppearance();
     bool appearanceCustomized;
     CharacterProfile pendingProfile;
-    Vector3 previewCamPos, previewLookAt;
     TextMeshPro nameplate;
     CameraFollow3D cameraFollow;
     Camera cam;
     Light sun;
+    Material campusSky;
     GameUI3D ui;
 
     // day flow
@@ -85,6 +112,7 @@ public class Campus3DGame : MonoBehaviour
     public int maxPoolHours = 4;
     bool playedPoolToday;
     bool rodeHomeToday;   // commuter: already took the evening bus home today
+    bool walkingToDormTonight;
 
     // scooter
     public int scooterPrice = 6000;
@@ -122,6 +150,7 @@ public class Campus3DGame : MonoBehaviour
         ui.skipButton.onClick.AddListener(OnSkip);
         ui.phone.provider = BuildSnapshot;
         ui.phone.onUnreadChanged = UpdatePhoneBadge;
+        ui.phone.onClosed = () => player.canMove = state == State.Walking;
         ui.phoneButton.onClick.AddListener(() => { if (state == State.Walking) TogglePhone(); });
         ui.restartButton.onClick.AddListener(Restart);
 
@@ -134,6 +163,13 @@ public class Campus3DGame : MonoBehaviour
         camGo.tag = "MainCamera";
         cam = camGo.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
+        var atmosphere = Resources.Load<Shader>("Campus3D/CampusAtmosphere");
+        if (atmosphere != null && atmosphere.isSupported)
+        {
+            campusSky = new Material(atmosphere) { name = "Campus atmosphere" };
+            camGo.AddComponent<Skybox>().material = campusSky;
+            cam.clearFlags = CameraClearFlags.Skybox;
+        }
         cam.fieldOfView = 55f;
         cam.nearClipPlane = 0.1f;   // smaller, so nothing gets cut off when the camera is close to a wall
         cam.farClipPlane = 300f;
@@ -149,8 +185,8 @@ public class Campus3DGame : MonoBehaviour
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
-        RenderSettings.fogStartDistance = 45f;
-        RenderSettings.fogEndDistance = 140f;
+        RenderSettings.fogStartDistance = 55f;
+        RenderSettings.fogEndDistance = 150f;
     }
 
     void BuildPlayer()
@@ -200,12 +236,13 @@ public class Campus3DGame : MonoBehaviour
         ui.hudRoot.SetActive(false);
         ui.endingPanel.SetActive(false);
         ui.cardUI.gameObject.SetActive(false);
+        ui.interactionUI.Hide();
         ui.appearanceUI.Hide();
-        cameraFollow.enabled = true;
+        cameraFollow.enabled = false;
         world.SetHome(profile != null ? profile.id : "renter");
         player.Teleport(world.spawnPoint, world.spawnYaw);
-        cameraFollow.yaw = world.spawnYaw - 90f;   // look from the side, so the camera isn't inside the house
-        cameraFollow.SnapToTarget();
+        cam.transform.position = new Vector3(-9f, 7.4f, -24f);
+        cam.transform.LookAt(new Vector3(1f, 0.8f, 13f));
         foreach (var f in friends) { f.ResetState(); UpdateFriendLabel(f); }
         ClearCampusStuff();
         RemoveScooter();
@@ -224,21 +261,19 @@ public class Campus3DGame : MonoBehaviour
         pendingProfile = picked;
         player.canMove = false;
         if (!appearanceCustomized) appearance.shirt = PlayerAppearance.DefaultShirtFor(picked.id);
-        world.SetHome(picked.id);   // the rental, the dorm or the bus stop appears behind the player
+        world.SetHome(picked.id);
         PlayerAppearance.Build(playerVisual, appearance);
         nameplate.text = ui.characterUI.PlayerName;
         nameplate.gameObject.SetActive(false);   // the big name tag would cover the close-up
 
-        // close-up camera in front of the player; the player stands on the left, the panel is on the right
-        player.Teleport(world.spawnPoint, world.spawnYaw);
+        // Frame all profiles from the open south end of the fountain plaza.
+        Vector3 pos = CampusWorld.FountainPosition + Vector3.back * 11.5f;
+        player.Teleport(pos, 180f);
         Vector3 fwd = player.transform.forward;
-        Vector3 pos = player.transform.position;
-        previewCamPos = pos + fwd * 3.6f + Vector3.up * 1.5f;
         Vector3 camRight = Vector3.Cross(Vector3.up, -fwd).normalized;
-        previewLookAt = pos + Vector3.up * 1.15f + camRight * 1.0f;
         cameraFollow.enabled = false;
-        cam.transform.position = previewCamPos;
-        cam.transform.LookAt(previewLookAt);
+        cam.transform.position = pos + fwd * 3.6f + Vector3.up * 1.5f;
+        cam.transform.LookAt(pos + Vector3.up * 1.15f + camRight);
 
         ui.appearanceUI.Show(appearance, picked.displayName + "  -  " + ui.characterUI.PlayerName,
             () => PlayerAppearance.Build(playerVisual, appearance),
@@ -270,8 +305,6 @@ public class Campus3DGame : MonoBehaviour
             float dx = mouse.delta.ReadValue().x;
             player.transform.Rotate(Vector3.up, -dx * 0.5f, Space.World);
         }
-        cam.transform.position = previewCamPos;
-        cam.transform.LookAt(previewLookAt);
     }
 
     void StartGame(CharacterProfile picked)
@@ -292,7 +325,7 @@ public class Campus3DGame : MonoBehaviour
 
     // ------------------------------------------------------------------ day flow
 
-    void NextDay()
+    void NextDay(bool stayedAtDorm = false)
     {
         ClearEventMarker();
         ClearCampusStuff();
@@ -305,10 +338,12 @@ public class Campus3DGame : MonoBehaviour
         }
 
         // the only automatic daily changes: energy (e.g. the commute), and the commuter's morning bus ride
-        ParkScooterAtHome();
-        if (profile.busFare > 0) moneyReason = "Bus to campus";
-        stats.Apply(new Effect { energy = -profile.dailyEnergyCost, money = -profile.busFare });
+        ParkScooterAtHome(stayedAtDorm ? world.Get(CampusWorld.Dormitory) : null);
+        int morningFare = stayedAtDorm ? 0 : profile.busFare;
+        if (morningFare > 0) moneyReason = "Bus to campus";
+        stats.Apply(new Effect { energy = -profile.dailyEnergyCost, money = -morningFare });
         rodeHomeToday = false;
+        walkingToDormTonight = false;
 
         phases = BuildPhases();
         phaseIndex = 0;
@@ -317,7 +352,7 @@ public class Campus3DGame : MonoBehaviour
         SetTimeOfDay(clock);
         RefreshUI();
         ShowBanner("Day " + day);
-        if (profile.busFare > 0) ShowToast("Bus to campus  -NT$" + profile.busFare);
+        if (morningFare > 0) ShowToast("Bus to campus  -NT$" + morningFare);
 
         string fail = stats.CheckFail();
         if (fail != null) { ShowEnding(fail); return; }
@@ -330,11 +365,11 @@ public class Campus3DGame : MonoBehaviour
     List<Phase> BuildPhases()
     {
         var list = new List<Phase>();
-        list.Add(new Phase { kind = "meal", label = "Breakfast", hour = 8f, card = DayCards.Meal("Breakfast", profile) });
+        list.Add(new Phase { kind = "meal", label = "Breakfast", hour = 8f, card = DayCards.Meal("Breakfast", profile, includeConvenienceStore: false) });
         if (profile.hourlyWage > 0)
             list.Add(new Phase { kind = "work", label = "Work", hour = 9f, card = DayCards.Work(profile) });
         list.Add(new Phase { kind = "meal", label = "Lunch", hour = 12.5f, card = DayCards.Meal("Lunch", profile) });
-        list.Add(new Phase { kind = "meal", label = "Dinner", hour = 18f, card = DayCards.Meal("Dinner", profile) });
+        list.Add(new Phase { kind = "meal", label = "Dinner", hour = 18f, card = DayCards.Meal("Dinner", profile, includeConvenienceStore: false) });
         list.Add(new Phase { kind = "event", label = "Evening", hour = 19.5f });
         list.Add(new Phase { kind = "sleep", label = "Night", hour = 22f });
         return list;
@@ -368,15 +403,30 @@ public class Campus3DGame : MonoBehaviour
         player.canMove = true;
     }
 
+    static string ExamVenue(Milestones.Kind exam)
+    {
+        switch (exam)
+        {
+            case Milestones.Kind.LinearAlgebra:
+            case Milestones.Kind.Programming: return CampusWorld.ComputerScience;
+            case Milestones.Kind.Calculus:
+            case Milestones.Kind.Final: return CampusWorld.Hall;
+            default: return null;
+        }
+    }
+
     // Picks today's event (same rules as the original) and decides where it happens.
     void PrepareEvent()
     {
         GameEvent ev;
         Place where = null;
-        switch (Milestones.Today(day, totalDays))
+        var milestone = Milestones.Today(day, totalDays);
+        switch (milestone)
         {
-            case Milestones.Kind.Midterm: ev = Milestones.Exam(false, stats); where = world.Get(CampusWorld.Hall); break;
-            case Milestones.Kind.Final:   ev = Milestones.Exam(true, stats);  where = world.Get(CampusWorld.Hall); break;
+            case Milestones.Kind.LinearAlgebra:
+            case Milestones.Kind.Calculus:
+            case Milestones.Kind.Programming:
+            case Milestones.Kind.Final:   ev = Milestones.Exam(milestone, stats); where = world.Get(ExamVenue(milestone)); break;
             case Milestones.Kind.Tuition: ev = Milestones.Tuition(profile);   where = world.Get(CampusWorld.Admin); break;
             default:
                 ev = database.DrawFollowUp(flags);   // yesterday's choices come back to haunt you
@@ -403,8 +453,6 @@ public class Campus3DGame : MonoBehaviour
         if (card.id == "work_hours") return CampusWorld.Workplace;
         switch (c.label)
         {
-            case "Convenience store":
-            case "Instant noodles": return CampusWorld.Store;
             case "Breakfast shop": return CampusWorld.BreakfastShop;
             case "Cafeteria":
             case "Set meal": return CampusWorld.Cafeteria;
@@ -436,7 +484,8 @@ public class Campus3DGame : MonoBehaviour
         }
         else if (ph.kind == "sleep")
         {
-            set.Add(world.Get(CampusWorld.Home));
+            if (!walkingToDormTonight) set.Add(world.Get(CampusWorld.Home));
+            if (profile.busFare > 0) set.Add(world.Get(CampusWorld.Dormitory));
         }
         return set;
     }
@@ -478,17 +527,27 @@ public class Campus3DGame : MonoBehaviour
         }
         else if (ph.kind == "event")
         {
-            switch (Milestones.Today(day, totalDays))
+            var milestone = Milestones.Today(day, totalDays);
+            switch (milestone)
             {
-                case Milestones.Kind.Midterm: text = "<b>Midterm exams today!</b>\nGo to the Classroom Building."; break;
-                case Milestones.Kind.Final:   text = "<b>Final exams today!</b>\nGo to the Classroom Building. This is it."; break;
-                case Milestones.Kind.Tuition: text = "<b>Fees are due today.</b>\nGo to the Administration Building."; break;
+                case Milestones.Kind.LinearAlgebra:
+                case Milestones.Kind.Calculus:
+                case Milestones.Kind.Programming:
+                case Milestones.Kind.Final:
+                    text = "<b>今天有" + Milestones.Name(milestone) + "</b>\n前往" + eventPlace.displayName + "應考。";
+                    break;
+                case Milestones.Kind.Tuition: text = "<b>今天是繳費日</b>\n前往" + eventPlace.displayName + "繳費。"; break;
                 default: text = "<b>Something is happening on campus.</b>\nFind the classmate with the <color=#FFD84D>!</color> marker."; break;
             }
         }
         else
         {
-            text = "<b>It's getting late.</b>\nGo home and get some sleep.";
+            if (walkingToDormTonight)
+                text = "<b>步行回宿舍</b>\n跟著黃色標記走到大學部宿舍，到了再睡覺。";
+            else if (profile.busFare > 0)
+                text = "<b>夜間休息</b>\n到公車站搭車回家，或步行到大學部宿舍睡覺。";
+            else
+                text = "<b>It's getting late.</b>\nGo home and get some sleep.";
         }
 
         ui.objectiveText.text = text;
@@ -506,12 +565,18 @@ public class Campus3DGame : MonoBehaviour
 
     void Update()
     {
+        if (ui == null) return;
         if (state == State.Customize) { UpdateCustomize(); return; }
         var kb = Keyboard.current;
 
         // the phone (Tab) can be used whenever you're walking around
         if (kb != null && state == State.Walking && kb.tabKey.wasPressedThisFrame) TogglePhone();
         if (kb != null && ui.phone.IsOpen && kb.escapeKey.wasPressedThisFrame) TogglePhone();
+        if (kb != null && state == State.Card && ui.interactionUI.gameObject.activeSelf && kb.escapeKey.wasPressedThisFrame)
+        {
+            CloseCard();
+            return;
+        }
 
         if (state != State.Walking || ui.phone.IsOpen)
         {
@@ -535,8 +600,14 @@ public class Campus3DGame : MonoBehaviour
 
         if (near == null)
         {
-            if (ui.promptRoot.activeSelf) ui.promptRoot.SetActive(false);
-            lastNear = null;
+            var building = world.NearestBuilding(pos, BuildingNameRadius);
+            string name = building != null ? building.NearbyName : world.NearbyLandmark(pos);
+            if (name != null) ShowPrompt(building, name);
+            else
+            {
+                if (ui.promptRoot.activeSelf) ui.promptRoot.SetActive(false);
+                lastNear = null;
+            }
             return;
         }
 
@@ -553,33 +624,54 @@ public class Campus3DGame : MonoBehaviour
             return;
         }
 
+        if (near.id == CampusWorld.Library)
+        {
+            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + " · 內捲");
+            if (pressE) OfferLibraryStudy(near);
+            return;
+        }
+
         if (near.id == CampusWorld.Billiards)
         {
             ShowPrompt(near, playedPoolToday
-                ? "Billiards Hall  -  Kai: \"Come back tomorrow!\""
-                : "<color=#FFD84D>[E]</color>  Play pool with Kai  (NT$" + poolPricePerHour + " / hour)");
+                ? near.NearbyName + " · Kai：明天再來！"
+                : "<color=#FFD84D>[E]</color>  " + near.NearbyName + "（NT$" + poolPricePerHour + "／小時）");
             if (!playedPoolToday && pressE) OfferPool(near);
             return;
         }
 
         if (near.id == CampusWorld.ScooterShop)
         {
-            ShowPrompt(near, "<color=#FFD84D>[E]</color>  Scooter Shop" + (hasScooter ? "" : "  (used scooter NT$" + scooterPrice + ")"));
+            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + (hasScooter ? "" : "  (used scooter NT$" + scooterPrice + ")"));
             if (pressE) OfferScooter();
             return;
         }
 
         if (near.id == CampusWorld.GasStation)
         {
-            ShowPrompt(near, "<color=#FFD84D>[E]</color>  Gas Station" + (hasScooter ? "  (fuel " + Mathf.RoundToInt(fuel) + "%)" : ""));
+            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + (hasScooter ? "  (fuel " + Mathf.RoundToInt(fuel) + "%)" : ""));
             if (pressE) OfferGas();
             return;
         }
 
+        if (StreetFoodMenus.ContainsKey(near.id))
+        {
+            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + " · " + near.action);
+            if (pressE) OfferStreetFood(near);
+            return;
+        }
+
         bool isTarget = Targets().Contains(near);
+        if (near.id == CampusWorld.BreakfastShop && isTarget)
+        {
+            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + " · " + near.action);
+            if (pressE) OfferBreakfast(near);
+            return;
+        }
+
         ShowPrompt(near, isTarget
-            ? "<color=#FFD84D>[E]</color>  " + near.action
-            : near.displayName + "  -  nothing to do here right now");
+            ? "<color=#FFD84D>[E]</color>  " + near.NearbyName
+            : near.NearbyName);
 
         if (isTarget && pressE)
             Interact(near);
@@ -590,6 +682,10 @@ public class Campus3DGame : MonoBehaviour
         if (near != lastNear || !ui.promptRoot.activeSelf || ui.promptText.text != text)
         {
             ui.promptText.text = text;
+            var rect = (RectTransform)ui.promptRoot.transform;
+            float maxWidth = Mathf.Max(120f, ((RectTransform)rect.parent).rect.width - 40f);
+            float width = Mathf.Clamp(ui.promptText.GetPreferredValues(text).x + 36f, 120f, Mathf.Min(850f, maxWidth));
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
             ui.promptRoot.SetActive(true);
             lastNear = near;
         }
@@ -602,7 +698,6 @@ public class Campus3DGame : MonoBehaviour
         if (ui.phone.IsOpen)
         {
             ui.phone.Close();
-            player.canMove = state == State.Walking;
         }
         else
         {
@@ -649,17 +744,35 @@ public class Campus3DGame : MonoBehaviour
         {
             var k = Milestones.Today(d, totalDays);
             if (k == Milestones.Kind.None) continue;
-            string what = k == Milestones.Kind.Midterm ? "Midterm exams" : k == Milestones.Kind.Final ? "Final exams" : "Fees due";
-            snap.upcoming.Add("Day " + d + ":  " + what + "  <color=#8A90A0>(in " + (d - day) + (d - day == 1 ? " day)" : " days)") + "</color>");
+            string venueId = ExamVenue(k);
+            string venue = venueId == null ? "" : " · " + world.Get(venueId).displayName;
+            snap.upcoming.Add("Day " + d + ":  " + Milestones.Name(k) + venue + "  <color=#8A90A0>(" + (d - day) + " 天後)</color>");
         }
 
         var targets = Targets();
         var homePlace = world.Get(CampusWorld.Home);
         foreach (var p in world.places.Values)
-            snap.pins.Add(new PhoneSnapshot.Pin { name = p.displayName, pos = p.door, target = targets.Contains(p), home = p == homePlace });
+        {
+            snap.pins.Add(new PhoneSnapshot.Pin
+            {
+                name = p.displayName,
+                pos = p.door,
+                target = targets.Contains(p),
+                home = p == homePlace,
+                streetVendor = StreetFoodMenus.ContainsKey(p.id),
+                landmark = p.id == CampusWorld.Library || p.id == CampusWorld.Hall ||
+                           p.id == CampusWorld.ComputerScience || p.id == CampusWorld.Dormitory || p.id == CampusWorld.BusStop ||
+                           p.id == CampusWorld.Billiards || p.id == CampusWorld.Admin || p.id == CampusWorld.Cafeteria ||
+                           p.id == "gym" || p.id == "auditorium"
+            });
+        }
         if (eventMarker != null) snap.pins.Add(new PhoneSnapshot.Pin { name = "Event", pos = eventMarker.door, target = true });
+        snap.pins.Add(new PhoneSnapshot.Pin { name = "CCU 大門", pos = CampusWorld.GateArchPosition, landmark = true, labelSide = 1 });
+        snap.pins.Add(new PhoneSnapshot.Pin { name = "校徽地標", pos = CampusWorld.GateLandmarkPosition, landmark = true, labelSide = -1 });
+        snap.pins.Add(new PhoneSnapshot.Pin { name = "噴水池", pos = CampusWorld.FountainPosition, landmark = true });
         snap.roads = world.roadRects;
         snap.buildings = world.buildingRects;
+        snap.lakeOutlines = world.lakeOutlines;
         snap.playerPos = player.transform.position;
         snap.playerYaw = player.transform.eulerAngles.y;
 
@@ -697,12 +810,18 @@ public class Campus3DGame : MonoBehaviour
             return;
         }
 
-        int midGap = Milestones.MidtermDay(totalDays) - day;
         int finalGap = totalDays - day;
         int feeGap = Milestones.TuitionDay(totalDays) - day;
         var jamie = friends.Find(x => x.id == "jamie");
-        if (jamie != null && (midGap == 3 || midGap == 1))
-            Msg(jamie.name, "Midterms in " + midGap + (midGap == 1 ? " day" : " days") + "! Come find me on the library steps if you want study tips.", jamie.look.ShirtColor);
+        if (jamie != null)
+        {
+            for (int gap = 1; gap <= 3; gap += 2)
+            {
+                var exam = Milestones.Today(day + gap, totalDays);
+                if (Milestones.IsMidterm(exam))
+                    Msg(jamie.name, Milestones.Name(exam) + "還有 " + gap + " 天。想一起複習的話，可以來圖書館階梯找我。", jamie.look.ShirtColor);
+            }
+        }
         if (jamie != null && (finalGap == 3 || finalGap == 1))
             Msg(jamie.name, "Finals in " + finalGap + (finalGap == 1 ? " day" : " days") + ". You've got this. Get some sleep!", jamie.look.ShirtColor);
         if (feeGap == 2)
@@ -830,13 +949,16 @@ public class Campus3DGame : MonoBehaviour
     }
 
     // every morning the scooter is parked next to your home
-    void ParkScooterAtHome()
+    void ParkScooterAtHome(Place overnightDorm)
     {
         if (!hasScooter || scooter == null) return;
         Dismount();
-        Quaternion r = Quaternion.Euler(0f, world.spawnYaw, 0f);
+        Quaternion r = overnightDorm == null
+            ? Quaternion.Euler(0f, world.spawnYaw, 0f)
+            : overnightDorm.transform.rotation;
+        Vector3 spawn = overnightDorm == null ? world.spawnPoint : overnightDorm.door + overnightDorm.transform.forward * 1.5f;
         scooter.root.SetParent(null, true);
-        scooter.root.position = world.spawnPoint + r * new Vector3(2.2f, 0f, 0f);
+        scooter.root.position = spawn + r * new Vector3(2.2f, 0f, 0f);
         scooter.root.rotation = r * Quaternion.Euler(0f, 0f, -6f);
     }
 
@@ -889,7 +1011,7 @@ public class Campus3DGame : MonoBehaviour
             scooter.root.position = player.transform.position + player.transform.right * 1.2f;
             scooter.root.rotation = Quaternion.Euler(0f, player.transform.eulerAngles.y, -6f);
             ShowToast("You bought a scooter! Press F next to it to ride.");
-            Msg("Scooter Shop", "Thanks for your purchase! Fill up at the Gas Station on the west end of Da Chi Street.", new Color(0.85f, 0.2f, 0.15f));
+            Msg("Scooter Shop", "Thanks for your purchase! The Gas Station is farther down Da Chi Street, away from the main gate.", new Color(0.85f, 0.2f, 0.15f));
         });
     }
 
@@ -897,7 +1019,7 @@ public class Campus3DGame : MonoBehaviour
     {
         if (!hasScooter)
         {
-            ui.cardUI.ShowResult("Gas Station", "You don't have a scooter. The Scooter Shop is at the other end of Da Chi Street.", CloseCard);
+            ui.cardUI.ShowResult("Gas Station", "You don't have a scooter. The Scooter Shop is up the street toward the main gate.", CloseCard);
             state = State.Card;
             player.canMove = false;
             return;
@@ -934,6 +1056,74 @@ public class Campus3DGame : MonoBehaviour
         });
     }
 
+    void OfferLibraryStudy(Place library)
+    {
+        const int energyCost = 12;
+        const int gradeReward = 8;
+        int gradeGain = Mathf.Min(gradeReward, StatsModel.MaxStat - stats.Grade);
+        bool canStudy = stats.Energy > energyCost && gradeGain > 0;
+        var study = new Choice
+        {
+            label = "內捲",
+            effect = new Effect { energy = -energyCost, grade = gradeGain }
+        };
+        var leave = new Choice { label = "離開", effect = new Effect() };
+        string description = "在圖書館專心讀書，花一些體力換取成績。";
+        if (gradeGain <= 0) description = "成績已達上限。";
+        else if (stats.Energy <= energyCost) description = "體力不足，讀完會耗盡體力。";
+
+        OpenCard(new GameEvent
+        {
+            id = "library_study",
+            title = library.displayName,
+            text = description,
+            choices = canStudy ? new[] { study, leave } : new[] { leave }
+        }, choice =>
+        {
+            CloseCard();
+            if (choice != study) return;
+            if (sfx != null) sfx.Click();
+            stats.Apply(study.effect);
+            RefreshUI();
+        });
+    }
+
+    void OfferBreakfast(Place shop)
+    {
+        var menu = new[]
+        {
+            new Choice { label = "鐵板麵", effect = new Effect { money = -65, energy = 5, mood = 3 } },
+            new Choice { label = "奶茶", effect = new Effect { money = -30, energy = 2, mood = 3 } },
+            new Choice { label = "紅茶", effect = new Effect { money = -25, energy = 1, mood = 2 } }
+        };
+        OpenFoodMenu(shop, "早餐菜單", "", menu, true, choice =>
+        {
+            CloseCard();
+            if (choice != null) ApplyDayChoice(choice);
+        });
+    }
+
+    void OfferStreetFood(Place shop)
+    {
+        var menu = StreetFoodMenus[shop.id];
+        OpenFoodMenu(shop, menu.category, "", menu.items, true, choice =>
+        {
+            CloseCard();
+            if (choice == null) return;
+            if (sfx != null) sfx.Click();
+            moneyReason = shop.displayName;
+            stats.Apply(choice.effect);
+            RefreshUI();
+        });
+    }
+
+    void OpenFoodMenu(Place shop, string category, string message, IReadOnlyList<Choice> choices,
+                      bool requireBalance, System.Action<Choice> onChosen)
+    {
+        BeginCard();
+        ui.interactionUI.ShowMenu(shop.displayName, category, message, stats.Money, choices, requireBalance, onChosen);
+    }
+
     // points at the nearest place you need to go; hidden when you're already there
     void UpdateGuideArrow(Vector3 pos)
     {
@@ -949,7 +1139,7 @@ public class Campus3DGame : MonoBehaviour
         bool show = best != null && bestD > 5f * 5f;
         if (guideArrow.gameObject.activeSelf != show) guideArrow.gameObject.SetActive(show);
         if (!show) return;
-        Vector3 dir = best.door - pos;
+        Vector3 dir = world.GuidePoint(pos, best.door) - pos;
         dir.y = 0f;
         guideArrow.rotation = Quaternion.LookRotation(dir.normalized);
     }
@@ -966,9 +1156,9 @@ public class Campus3DGame : MonoBehaviour
             for (int i = 1; i < ph.card.choices.Length; i++)
             {
                 var c = ph.card.choices[i];
-                if (PlaceFor(ph.card, c) != place.id) continue;
+                if (world.Get(PlaceFor(ph.card, c)) != place) continue;
                 // dinner at home means taking the bus home first (breakfast at home is before the morning ride)
-                if (place.id == CampusWorld.Home && profile.busFare > 0 && ph.label == "Dinner" && !rodeHomeToday)
+                if (place.id == CampusWorld.BusStop && profile.busFare > 0 && ph.label == "Dinner" && !rodeHomeToday)
                 {
                     var e = c.effect;
                     c = new Choice
@@ -982,6 +1172,16 @@ public class Campus3DGame : MonoBehaviour
                 options.Add(c);
             }
             if (options.Count == 0) return;
+
+            if (place.id == CampusWorld.Cafeteria || place.id == CampusWorld.Restaurant)
+            {
+                OpenFoodMenu(place, ph.label == "Lunch" ? "午餐菜單" : "晚餐菜單", ph.card.text, options, false, choice =>
+                {
+                    CloseCard();
+                    if (choice != null) ApplyDayChoice(choice);
+                });
+                return;
+            }
 
             var leave = new Choice { label = "Leave", effect = new Effect() };
             options.Add(leave);
@@ -1002,54 +1202,79 @@ public class Campus3DGame : MonoBehaviour
         }
         else if (ph.kind == "event")
         {
+            var milestone = Milestones.Today(day, totalDays);
+            if (place.id == ExamVenue(milestone))
+                todaysEvent = Milestones.Exam(milestone, stats);
             if (todaysEvent != null) OpenCard(todaysEvent, OnEventChoice);
         }
         else if (ph.kind == "sleep")
         {
-            bool needBus = profile.busFare > 0 && !rodeHomeToday;
-            var sleep = new Choice { label = needBus ? "Take the bus home" : "Go to sleep", effect = new Effect { money = needBus ? -profile.busFare : 0 } };
-            var stay = new Choice { label = "Not yet", effect = new Effect() };
-            var ev = new GameEvent
-            {
-                id = "sleep",
-                title = place.displayName,
-                text = (needBus ? "Take the bus home (NT$" + profile.busFare + ") and call it a day?\n" : "Call it a day and go to sleep?\n")
-                       + Milestones.Countdown(day + 1, totalDays),
-                choices = new[] { sleep, stay }
-            };
-            OpenCard(ev, c =>
-            {
-                CloseCard();
-                if (c == sleep)
-                {
-                    if (sfx != null) sfx.Click();
-                    if (needBus)
-                    {
-                        rodeHomeToday = true;
-                        moneyReason = "Bus home";
-                        stats.Apply(sleep.effect);
-                        RefreshUI();
-                        string fail = stats.CheckFail();
-                        if (fail != null) { ShowEnding(fail); return; }
-                    }
-                    NextDay();
-                }
-            }, needBus);
+            OfferSleep(place);
         }
     }
 
+    void OfferSleep(Place place)
+    {
+        bool atBusStop = place.id == CampusWorld.BusStop;
+        bool atDorm = place.id == CampusWorld.Dormitory;
+        int fare = atBusStop && !rodeHomeToday ? profile.busFare : 0;
+        string busLabel = fare > 0 ? "搭公車回家睡覺 · NT$" + fare : "回家睡覺";
+        var sleep = new Choice { label = atBusStop ? busLabel : "睡覺", effect = new Effect { money = -fare } };
+        var walk = new Choice { label = "步行回宿舍", effect = new Effect() };
+        var stay = new Choice { label = "等一下", effect = new Effect() };
+        var ev = new GameEvent
+        {
+            id = "sleep",
+            title = place.displayName,
+            text = (atBusStop ? "要回家睡覺，還是步行到大學部宿舍？" : "要休息並開始下一天嗎？")
+                   + "\n" + Milestones.Countdown(day + 1, totalDays),
+            choices = atBusStop ? new[] { sleep, walk, stay } : new[] { sleep, stay }
+        };
+        OpenCard(ev, choice =>
+        {
+            CloseCard();
+            if (choice == walk)
+            {
+                walkingToDormTonight = true;
+                UpdateHighlights();
+                UpdateObjective();
+                return;
+            }
+            if (choice != sleep) return;
+
+            if (sfx != null) sfx.Click();
+            if (fare > 0)
+            {
+                moneyReason = "Bus home";
+                stats.Apply(sleep.effect);
+                RefreshUI();
+                string fail = stats.CheckFail();
+                if (fail != null) { ShowEnding(fail); return; }
+            }
+            NextDay(stayedAtDorm: atDorm);
+        }, false);
+    }
+
     void OpenCard(GameEvent ev, System.Action<Choice> onChosen, bool preview = true)
+    {
+        BeginCard();
+        ui.cardUI.Show(ev, onChosen, preview);
+    }
+
+    void BeginCard()
     {
         if (ui.phone.IsOpen) ui.phone.Close();
         state = State.Card;
         player.canMove = false;
         ui.promptRoot.SetActive(false);
-        ui.cardUI.Show(ev, onChosen, preview);
+        ui.cardUI.gameObject.SetActive(false);
+        ui.interactionUI.Hide();
     }
 
     void CloseCard()
     {
         ui.cardUI.gameObject.SetActive(false);
+        ui.interactionUI.Hide();
         if (state == State.Card)
         {
             state = State.Walking;
@@ -1167,26 +1392,46 @@ public class Campus3DGame : MonoBehaviour
 
     // ------------------------------------------------------------------ lighting
 
+    static readonly (float hour, Color sun, Color horizon, Color zenith, Color ambient, float intensity, float clouds)[] Lighting =
+    {
+        (7.5f, new Color(1f, 0.87f, 0.72f), new Color(0.76f, 0.82f, 0.84f),
+            new Color(0.36f, 0.54f, 0.72f), new Color(0.44f, 0.48f, 0.51f), 1.18f, 0.6f),
+        (13f, new Color(1f, 0.97f, 0.91f), new Color(0.75f, 0.84f, 0.88f),
+            new Color(0.30f, 0.50f, 0.72f), new Color(0.47f, 0.51f, 0.55f), 1.32f, 0.55f),
+        (18f, new Color(1f, 0.78f, 0.60f), new Color(0.83f, 0.69f, 0.60f),
+            new Color(0.40f, 0.49f, 0.66f), new Color(0.45f, 0.45f, 0.48f), 1.03f, 0.55f),
+        (19.75f, new Color(0.94f, 0.69f, 0.61f), new Color(0.59f, 0.49f, 0.55f),
+            new Color(0.24f, 0.34f, 0.53f), new Color(0.35f, 0.38f, 0.44f), 0.63f, 0.4f),
+        (22f, new Color(0.63f, 0.75f, 1f), new Color(0.19f, 0.24f, 0.36f),
+            new Color(0.06f, 0.11f, 0.22f), new Color(0.25f, 0.29f, 0.37f), 0.38f, 0.07f)
+    };
+
     void SetTimeOfDay(float hour)
     {
-        Color sunColor, sky, ambient;
-        float intensity;
-
-        if (hour <= 9f)       { sunColor = new Color(1f, 0.92f, 0.8f);  intensity = 1.1f;  sky = new Color(0.62f, 0.8f, 0.95f);  ambient = new Color(0.55f, 0.6f, 0.68f); }
-        else if (hour <= 15f) { sunColor = new Color(1f, 0.98f, 0.95f); intensity = 1.3f;  sky = new Color(0.5f, 0.75f, 0.98f);  ambient = new Color(0.6f, 0.63f, 0.7f); }
-        else if (hour <= 19f) { sunColor = new Color(1f, 0.65f, 0.4f);  intensity = 0.9f;  sky = new Color(0.98f, 0.6f, 0.42f);  ambient = new Color(0.5f, 0.42f, 0.42f); }
-        else if (hour <= 20.5f) { sunColor = new Color(0.9f, 0.5f, 0.45f); intensity = 0.6f; sky = new Color(0.45f, 0.33f, 0.5f); ambient = new Color(0.35f, 0.3f, 0.4f); }
-        else                  { sunColor = new Color(0.6f, 0.7f, 1f);   intensity = 0.35f; sky = new Color(0.08f, 0.1f, 0.2f);   ambient = new Color(0.22f, 0.25f, 0.35f); }
+        int next = 1;
+        while (next < Lighting.Length - 1 && hour > Lighting[next].hour) next++;
+        var from = Lighting[next - 1];
+        var to = Lighting[next];
+        float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from.hour, to.hour, hour));
+        Color horizon = Color.Lerp(from.horizon, to.horizon, blend);
+        Color zenith = Color.Lerp(from.zenith, to.zenith, blend);
 
         float t = Mathf.InverseLerp(6f, 20f, hour);
         float elevation = hour > 20.5f ? 35f : Mathf.Sin(t * Mathf.PI) * 55f + 10f;
         sun.transform.rotation = Quaternion.Euler(elevation, -40f + t * 140f, 0f);
-        sun.color = sunColor;
-        sun.intensity = intensity;
+        sun.color = Color.Lerp(from.sun, to.sun, blend);
+        sun.intensity = Mathf.Lerp(from.intensity, to.intensity, blend);
 
-        cam.backgroundColor = sky;
-        RenderSettings.fogColor = sky;
-        RenderSettings.ambientLight = ambient;
+        cam.backgroundColor = horizon;
+        RenderSettings.fogColor = horizon;
+        RenderSettings.ambientLight = Color.Lerp(from.ambient, to.ambient, blend);
+        if (campusSky != null)
+        {
+            campusSky.SetColor("_Horizon", horizon);
+            campusSky.SetColor("_Zenith", zenith);
+            campusSky.SetColor("_CloudTint", Color.Lerp(horizon, sun.color, 0.37f));
+            campusSky.SetFloat("_CloudStrength", Mathf.Lerp(from.clouds, to.clouds, blend));
+        }
         world.SetLampsOn(hour >= 18f);
     }
 
@@ -1288,6 +1533,7 @@ public class Campus3DGame : MonoBehaviour
         ClearEventMarker();
         HighlightNothing();
         ui.cardUI.gameObject.SetActive(false);
+        ui.interactionUI.Hide();
         ui.promptRoot.SetActive(false);
         ui.skipButton.gameObject.SetActive(false);
         ui.endingPanel.SetActive(true);
@@ -1498,27 +1744,15 @@ public class Campus3DGame : MonoBehaviour
 
     void TalkTo(CampusFriend f)
     {
-        var options = new List<Choice>();
         var gains = new Dictionary<Choice, int>();
         foreach (var o in f.options)
-        {
-            options.Add(o.choice);
             gains[o.choice] = o.friendship;
-        }
-        var leave = new Choice { label = "Maybe later", effect = new Effect() };
-        options.Add(leave);
 
-        var ev = new GameEvent
+        BeginCard();
+        ui.interactionUI.ShowDialogue(f, c =>
         {
-            id = "talk_" + f.id,
-            title = f.FullName + "  -  Friendship " + f.friendship + "/100",
-            text = f.Greeting(),
-            choices = options.ToArray()
-        };
-
-        OpenCard(ev, c =>
-        {
-            if (c == leave) { CloseCard(); return; }
+            if (c == null) { CloseCard(); return; }
+            ui.interactionUI.Hide();
             if (sfx != null) sfx.Click();
 
             int before = f.friendship;
@@ -1677,6 +1911,12 @@ public class Campus3DGame : MonoBehaviour
         }
         t.gameObject.SetActive(false);
         toastRoutine = null;
+    }
+
+    void OnDestroy()
+    {
+        world?.ReleaseVisuals();
+        if (campusSky != null) Destroy(campusSky);
     }
 
     public void Restart()

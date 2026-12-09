@@ -1,49 +1,68 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// The fixed big days: Midterm (1/3 of the way), Fees due (2/3), Final exam (last day).
-// With 30 days that is day 10, day 20 and day 30.
+// In a 30-day game, exams are on days 10, 13, 16 and 30. Fees are due on day 20.
 public static class Milestones
 {
-    public enum Kind { None, Midterm, Tuition, Final }
+    public enum Kind { None, LinearAlgebra, Calculus, Programming, Tuition, Final }
 
-    public static int MidtermDay(int total) { return Mathf.Max(1, Mathf.RoundToInt(total / 3f)); }
+    static readonly Kind[] Midterms = { Kind.LinearAlgebra, Kind.Calculus, Kind.Programming };
     public static int TuitionDay(int total) { return Mathf.Max(1, Mathf.RoundToInt(total * 2f / 3f)); }
 
     public static Kind Today(int day, int total)
     {
+        if (day < 1 || day > total) return Kind.None;
         if (day == total) return Kind.Final;
-        if (day == TuitionDay(total)) return Kind.Tuition;
-        if (day == MidtermDay(total)) return Kind.Midterm;
+
+        int tuition = TuitionDay(total);
+        if (day == tuition) return Kind.Tuition;
+
+        // Use the open slots before finals, skipping the tuition date and reserving one slot per remaining exam.
+        int slots = total - 1 - (tuition < total ? 1 : 0);
+        int examCount = Mathf.Min(Midterms.Length, slots);
+        int slot = 0;
+        for (int i = 0; i < examCount; i++)
+        {
+            int preferred = Mathf.RoundToInt(total * ((10f + 3f * i) / 30f));
+            if (preferred >= tuition && tuition < total) preferred--;
+            slot = Mathf.Clamp(preferred, slot + 1, slots - (examCount - 1 - i));
+            int examDay = slot >= tuition && tuition < total ? slot + 1 : slot;
+            if (day == examDay) return Midterms[i];
+        }
         return Kind.None;
     }
 
-    // Text for the top bar, e.g. "Midterm in 3 days" or "Final exam TODAY"
+    public static bool IsMidterm(Kind kind) =>
+        kind == Kind.LinearAlgebra || kind == Kind.Calculus || kind == Kind.Programming;
+
+    public static string Name(Kind kind)
+    {
+        switch (kind)
+        {
+            case Kind.LinearAlgebra: return "線性代數期中考";
+            case Kind.Calculus: return "微積分期中考";
+            case Kind.Programming: return "程式設計期中考";
+            case Kind.Tuition: return "繳費日";
+            case Kind.Final: return "期末考";
+            default: return "";
+        }
+    }
+
     public static string Countdown(int day, int total)
     {
-        var items = new List<KeyValuePair<int, string>>
+        for (int date = day; date <= total; date++)
         {
-            new KeyValuePair<int, string>(MidtermDay(total), "Midterm"),
-            new KeyValuePair<int, string>(TuitionDay(total), "Fees due"),
-            new KeyValuePair<int, string>(total, "Final exam")
-        };
-
-        string best = "";
-        int bestGap = int.MaxValue;
-        foreach (var item in items)
-        {
-            int gap = item.Key - day;
-            if (gap >= 0 && gap < bestGap) { bestGap = gap; best = item.Value; }
+            var kind = Today(date, total);
+            if (kind != Kind.None)
+                return Name(kind) + (date == day ? " · 今天" : " · " + (date - day) + " 天後");
         }
-
-        if (best == "") return "";
-        if (bestGap == 0) return best + " TODAY";
-        return best + " in " + bestGap + (bestGap == 1 ? " day" : " days");
+        return "";
     }
 
     // Built at the moment it is shown, so the pass chance uses your current stats.
-    public static GameEvent Exam(bool isFinal, StatsModel s)
+    public static GameEvent Exam(Kind kind, StatsModel s)
     {
+        bool isFinal = kind == Kind.Final;
         var choices = new List<Choice>
         {
             ExamChoice("Study all night", 20, new Effect { energy = -20, mood = -5 }, s, isFinal),
@@ -51,13 +70,20 @@ public static class Milestones
             ExamChoice("Wing it", 0, new Effect { mood = 3 }, s, isFinal)
         };
 
+        string scope;
+        switch (kind)
+        {
+            case Kind.LinearAlgebra: scope = "這次考矩陣運算、線性方程組和向量空間。"; break;
+            case Kind.Calculus: scope = "這次考極限、導數和基本積分。"; break;
+            case Kind.Programming: scope = "這次考條件判斷、迴圈和函式。"; break;
+            default: scope = "今天是期末考。"; break;
+        }
+
         return new GameEvent
         {
-            id = isFinal ? "final_exam" : "midterm_exam",
-            title = isFinal ? "Final Exams" : "Midterm Exams",
-            text = isFinal
-                ? "The final exams are today. This is it."
-                : "Midterm exams are today. How will you approach them?",
+            id = isFinal ? "final_exam" : "midterm_" + kind.ToString().ToLowerInvariant(),
+            title = Name(kind),
+            text = scope + "\n選擇考前準備方式。Grade 低於 " + StatsModel.MinimumGrade + " 時，遊戲就會結束。",
             choices = choices.ToArray()
         };
     }

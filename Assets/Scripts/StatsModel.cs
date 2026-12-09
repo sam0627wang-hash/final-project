@@ -5,6 +5,7 @@ public class StatsModel
 {
     public const int MaxMoney = 30000;
     public const int MaxStat = 100;
+    public const int MinimumGrade = 60;
 
     public int Money = 12000;
     public int Energy = 80;
@@ -44,7 +45,7 @@ public class StatsModel
     {
         if (Money <= 0) return "You ran out of money and had to go home early.";
         if (Energy <= 0) return "You collapsed from exhaustion and ended up in the hospital.";
-        if (Grade <= 0) return "Your grades collapsed and your professor told you to drop the course.";
+        if (Grade < MinimumGrade) return "你的 Grade 降到 " + Grade + "，低於及格門檻 " + MinimumGrade + "，遊戲結束。";
         if (Mood <= 0) return "Your mood hit rock bottom and you decided to take time off.";
         return null;
     }

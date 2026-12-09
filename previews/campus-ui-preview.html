@@ -1,0 +1,342 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校園互動 UI 樣板</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.55 "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; }
+    body { margin: 0; background: light-dark(#f0eee8, #1c211e); color: light-dark(#253429, #eeefe9); }
+    main { width: min(780px, 100%); margin: auto; padding: clamp(12px, 4vw, 28px); box-sizing: border-box; }
+    h1 { margin: 0 0 12px; font-size: clamp(23px, 5vw, 30px); }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 0 8px; }
+    nav button { font: inherit; min-height: 44px; padding: 6px 12px; border: 1px solid light-dark(#becbc0, #66736b);
+      border-radius: 8px; color: light-dark(#253429, #eeefe9); background: light-dark(#fbfcf7, #29352c); cursor: pointer; }
+    nav button[aria-pressed="true"] { color: #fff; background: #386047; border-color: #386047; }
+    #campus-interactions [data-lucide] { font-style: normal; }
+    #campus-interactions [data-lucide="headphones"]::after { content: "♫"; }
+    #campus-interactions [data-lucide="store"]::after { content: "▤"; }
+    #campus-interactions [data-lucide="heart"]::after { content: "♥"; }
+    #campus-interactions [data-lucide="arrow-up-right"]::after { content: "↗"; }
+    #campus-interactions [data-lucide="plus"]::after { content: "+"; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>校園互動 UI 樣板</h1>
+  <nav aria-label="選擇樣板">
+    <button type="button" aria-pressed="true">校園手帳</button>
+    <button type="button" aria-pressed="false">街景對話</button>
+    <button type="button" aria-pressed="false">大吃街招牌</button>
+  </nav>
+<div class="viz-carousel viz-dotted-background" id="campus-interactions" aria-label="校園互動介面樣板" data-previous-label="上一款" data-next-label="下一款">
+  <section class="campus-design notebook" data-variant="校園手帳" aria-label="校園手帳">
+    <div class="demo-controls" role="group" aria-label="預覽場景">
+      <button type="button" data-view="npc" aria-pressed="true">NPC 對話</button>
+      <button type="button" data-view="shop" aria-pressed="false">店家點餐</button>
+    </div>
+    <div class="game-stage">
+      <div class="interaction-panel" data-scene="npc">
+        <header class="panel-heading">
+          <div class="identity">
+            <span class="emblem" aria-hidden="true"><i data-lucide="headphones"></i></span>
+            <div><span class="eyebrow">室友</span><h2>Alex</h2></div>
+          </div>
+          <span class="metadata">好感度 <b data-friendship>20 / 100</b></span>
+        </header>
+        <p class="dialogue">「欸，今天過得怎麼樣？」</p>
+        <div class="options">
+          <button type="button" class="choice" data-friend="10"><span>聊一下</span><small>好感 +10</small></button>
+          <button type="button" class="choice" data-friend="16" data-price="60"><span>分享零食</span><small>好感 +16 · NT$60</small></button>
+        </div>
+        <footer class="panel-footer"><span class="feedback" role="status"></span><button type="button" class="quiet" data-close>晚點再聊</button></footer>
+      </div>
+      <div class="interaction-panel" data-scene="shop" hidden>
+        <header class="panel-heading">
+          <div class="identity">
+            <span class="emblem" aria-hidden="true"><i data-lucide="store"></i></span>
+            <div><span class="eyebrow">早餐菜單</span><h2>123 活力早餐屋</h2></div>
+          </div>
+          <span class="metadata">錢包 <b data-wallet>NT$200</b></span>
+        </header>
+        <div class="options">
+          <button type="button" class="choice" data-meal="鐵板麵" data-price="65"><span>鐵板麵</span><small>NT$65</small></button>
+          <button type="button" class="choice" data-meal="奶茶" data-price="30"><span>奶茶</span><small>NT$30</small></button>
+          <button type="button" class="choice" data-meal="紅茶" data-price="25"><span>紅茶</span><small>NT$25</small></button>
+        </div>
+        <footer class="panel-footer"><span class="feedback" role="status"></span><button type="button" class="quiet" data-close>離開</button></footer>
+      </div>
+    </div>
+  </section>
+  <section class="campus-design cinematic" data-variant="街景對話" aria-label="街景對話" hidden>
+    <div class="demo-controls" role="group" aria-label="預覽場景">
+      <button type="button" data-view="npc" aria-pressed="true">NPC 對話</button>
+      <button type="button" data-view="shop" aria-pressed="false">店家點餐</button>
+    </div>
+    <div class="game-stage">
+      <div class="interaction-panel" data-scene="npc">
+        <header class="panel-heading">
+          <div><span class="eyebrow">室友</span><h2>Alex</h2></div>
+          <span class="metadata"><i data-lucide="heart" aria-hidden="true"></i><b data-friendship>20 / 100</b><span class="visually-hidden"> 好感度</span></span>
+        </header>
+        <p class="dialogue">「欸，今天過得怎麼樣？」</p>
+        <div class="options">
+          <button type="button" class="choice" data-friend="10"><span>聊一下</span><small>好感 +10</small></button>
+          <button type="button" class="choice" data-friend="16" data-price="60"><span>分享零食</span><small>好感 +16 · NT$60</small></button>
+        </div>
+        <footer class="panel-footer"><span class="feedback" role="status"></span><button type="button" class="quiet" data-close>晚點再聊</button></footer>
+      </div>
+      <div class="interaction-panel" data-scene="shop" hidden>
+        <header class="panel-heading">
+          <span class="eyebrow">早餐菜單</span><h2>123 活力早餐屋</h2>
+          <span class="metadata">錢包 <b data-wallet>NT$200</b></span>
+        </header>
+        <div class="options">
+          <button type="button" class="choice" data-meal="鐵板麵" data-price="65"><span>鐵板麵</span><small>NT$65</small></button>
+          <button type="button" class="choice" data-meal="奶茶" data-price="30"><span>奶茶</span><small>NT$30</small></button>
+          <button type="button" class="choice" data-meal="紅茶" data-price="25"><span>紅茶</span><small>NT$25</small></button>
+        </div>
+        <footer class="panel-footer"><span class="feedback" role="status"></span><button type="button" class="quiet" data-close>離開</button></footer>
+      </div>
+    </div>
+  </section>
+  <section class="campus-design arcade" data-variant="大吃街招牌" aria-label="大吃街招牌" hidden>
+    <div class="demo-controls" role="group" aria-label="預覽場景">
+      <button type="button" data-view="npc" aria-pressed="true">NPC 對話</button>
+      <button type="button" data-view="shop" aria-pressed="false">店家點餐</button>
+    </div>
+    <div class="game-stage">
+      <div class="interaction-panel" data-scene="npc">
+        <header class="panel-heading">
+          <span class="emblem" aria-hidden="true"><i data-lucide="headphones"></i></span>
+          <div><span class="eyebrow">室友</span><h2>Alex</h2></div>
+          <span class="metadata">好感度 <b data-friendship>20 / 100</b></span>
+        </header>
+        <div class="panel-content">
+          <p class="dialogue">「欸，今天過得怎麼樣？」</p>
+          <div class="options">
+            <button type="button" class="choice" data-friend="10"><span>聊一下</span><small>好感 +10</small><i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+            <button type="button" class="choice" data-friend="16" data-price="60"><span>分享零食</span><small>好感 +16 · NT$60</small><i data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+          </div>
+          <footer class="panel-footer"><span class="feedback" role="status"></span><button type="button" class="quiet" data-close>晚點再聊</button></footer>
+        </div>
+      </div>
+      <div class="interaction-panel" data-scene="shop" hidden>
+        <header class="panel-heading">
+          <span class="emblem" aria-hidden="true"><i data-lucide="store"></i></span>
+          <div><span class="eyebrow">早餐菜單</span><h2>123 活力早餐屋</h2></div>
+          <span class="metadata">錢包 <b data-wallet>NT$200</b></span>
+        </header>
+        <div class="panel-content">
+          <div class="options">
+            <button type="button" class="choice" data-meal="鐵板麵" data-price="65"><span>鐵板麵</span><small>NT$65</small><i data-lucide="plus" aria-hidden="true"></i></button>
+            <button type="button" class="choice" data-meal="奶茶" data-price="30"><span>奶茶</span><small>NT$30</small><i data-lucide="plus" aria-hidden="true"></i></button>
+            <button type="button" class="choice" data-meal="紅茶" data-price="25"><span>紅茶</span><small>NT$25</small><i data-lucide="plus" aria-hidden="true"></i></button>
+          </div>
+          <footer class="panel-footer"><span class="feedback" role="status"></span><button type="button" class="quiet" data-close>離開</button></footer>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<style>
+  #campus-interactions {
+    color-scheme: light dark;
+    font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+  #campus-interactions .campus-design {
+    --accent: #34724d;
+    --radius: 16px;
+    --paper: light-dark(#fffdfa, #222923);
+    --ink: light-dark(#22362a, #f2f4e9);
+    --subtle: light-dark(#426050, #b9c8bb);
+    --line: light-dark(#cedaca, #48574b);
+    --row: light-dark(#eff4ec, #303e33);
+    padding: 10px;
+  }
+  #campus-interactions [hidden] { display: none !important; }
+  #campus-interactions *, #campus-interactions *::before { box-sizing: border-box; }
+  #campus-interactions h2, #campus-interactions p { margin: 0; }
+  #campus-interactions button { font: inherit; cursor: inherit; }
+  #campus-interactions .demo-controls { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  #campus-interactions .demo-controls button {
+    min-height: 44px; padding: 7px 14px; border: 1px solid light-dark(#d2d7d2, #505551);
+    border-radius: 999px; color: light-dark(#303731, #ebeee9); background: light-dark(#fafbf8, #242923);
+    font-size: 13px; font-weight: 650;
+  }
+  #campus-interactions .demo-controls button[aria-pressed="true"] {
+    background: light-dark(#333c34, #dce5d9); color: light-dark(#fff, #202820); border-color: transparent;
+  }
+  #campus-interactions .game-stage {
+    position: relative; display: grid; place-items: center; min-height: 376px; padding: 20px;
+    overflow: hidden; isolation: isolate; border-radius: 18px;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 116px, light-dark(#5a766d12, #b5d2c22b) 116px 118px),
+      linear-gradient(165deg, light-dark(#d9e9dd, #283e37) 0 51%, light-dark(#becbbd, #374941) 51% 56%, light-dark(#e3dbca, #46443b) 56%);
+  }
+  #campus-interactions .interaction-panel {
+    width: min(100%, 480px); color: var(--ink); background: var(--paper);
+    border-radius: var(--radius); box-shadow: 0 15px 32px #12231d29; padding: 16px 18px 10px;
+  }
+  #campus-interactions .panel-heading, #campus-interactions .identity,
+  #campus-interactions .metadata, #campus-interactions .panel-footer {
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  }
+  #campus-interactions .panel-heading, #campus-interactions .panel-footer { justify-content: space-between; }
+  #campus-interactions .panel-heading { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  #campus-interactions h2 { font-size: clamp(19px, 4vw, 25px); line-height: 1.2; letter-spacing: .02em; }
+  #campus-interactions .emblem {
+    display: grid; place-items: center; width: 42px; height: 42px; color: var(--subtle);
+    background: var(--row); border-radius: 11px; flex: none;
+  }
+  #campus-interactions .eyebrow, #campus-interactions .metadata,
+  #campus-interactions .feedback, #campus-interactions .choice small {
+    color: var(--subtle); font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  #campus-interactions .metadata { gap: 5px; }
+  #campus-interactions .metadata b { color: var(--ink); }
+  #campus-interactions .dialogue { padding: 12px 0; font-size: 16px; }
+  #campus-interactions .options { display: grid; gap: 6px; }
+  #campus-interactions [data-scene="shop"] .options { margin-top: 10px; }
+  #campus-interactions .choice {
+    display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 6px 10px; flex-wrap: wrap;
+    padding: 7px 11px; min-height: 44px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--row); color: var(--ink); font-size: 14px; font-weight: 650;
+  }
+  #campus-interactions .choice:hover { border-color: var(--accent); }
+  #campus-interactions .choice:disabled { opacity: .55; }
+  #campus-interactions .panel-footer { justify-content: flex-end; min-height: 44px; }
+  #campus-interactions .feedback { margin-right: auto; }
+  #campus-interactions .quiet { min-height: 44px; border: 0; padding: 3px 4px; color: var(--subtle); background: transparent; font-size: 13px; }
+  #campus-interactions .quiet:hover { text-decoration: underline; }
+  #campus-interactions .notebook .interaction-panel { border-top: 4px solid var(--accent); }
+  #campus-interactions .notebook h2 { font-family: Georgia, "PMingLiU", serif; }
+  #campus-interactions .cinematic {
+    --accent: #e6bd6b; --radius: 8px; --paper: light-dark(#243230, #192522); --ink: #fcf4da;
+    --subtle: #ddd1b6; --line: #5d6960; --row: #34433e;
+  }
+  #campus-interactions .cinematic .game-stage {
+    background:
+      repeating-linear-gradient(90deg, transparent 0 67px, #c5d1b317 67px 70px),
+      linear-gradient(173deg, light-dark(#8daad0, #35485d), light-dark(#d8b893, #786d65) 52%, light-dark(#617669, #354642) 52% 57%, light-dark(#92978b, #49524d) 57%);
+  }
+  #campus-interactions .cinematic [data-scene="npc"] { align-self: end; width: 100%; border-bottom: 3px solid var(--accent); }
+  #campus-interactions .cinematic [data-scene="npc"] .options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #campus-interactions .cinematic [data-scene="shop"] { justify-self: end; width: min(100%, 310px); border-left: 3px solid var(--accent); }
+  #campus-interactions .cinematic [data-scene="shop"] .panel-heading { display: grid; }
+  #campus-interactions .arcade {
+    --accent: #c54532; --radius: 8px; --paper: light-dark(#fff4d9, #302b22);
+    --ink: light-dark(#363022, #fff1d3); --subtle: light-dark(#684c36, #ead5ad);
+    --line: light-dark(#d3ba90, #746244); --row: light-dark(#fffaf0, #433824);
+  }
+  #campus-interactions .arcade .game-stage {
+    background:
+      repeating-linear-gradient(110deg, transparent 0 40px, light-dark(#81562a0b, #f5ca8720) 40px 41px),
+      light-dark(#e0c598, #5a4935);
+  }
+  #campus-interactions .arcade .interaction-panel {
+    display: grid; grid-template-columns: minmax(0, .84fr) minmax(0, 1.35fr);
+    width: min(100%, 620px); padding: 0; overflow: hidden;
+  }
+  #campus-interactions .arcade .panel-heading {
+    display: flex; align-content: center; align-items: flex-start; flex-direction: column; justify-content: center;
+    padding: 15px; color: #fff0ce; background: #293c64; border: 0; border-bottom: 5px solid var(--accent);
+  }
+  #campus-interactions .arcade .panel-heading .eyebrow,
+  #campus-interactions .arcade .panel-heading .metadata { color: #ffdb9b; }
+  #campus-interactions .arcade .panel-heading b { color: inherit; }
+  #campus-interactions .arcade .emblem { background: #fff0ce; color: #293c64; border-radius: 50%; }
+  #campus-interactions .arcade .panel-content { padding: 12px 14px 3px; min-width: 0; }
+  #campus-interactions .arcade .choice { display: grid; grid-template-columns: 1fr auto auto; }
+  #campus-interactions .arcade [data-scene="shop"] .options { margin-top: 0; }
+  #campus-interactions .visually-hidden {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  @media (max-width: 540px) {
+    #campus-interactions .game-stage { min-height: 420px; padding: 10px; }
+    #campus-interactions .arcade .interaction-panel, #campus-interactions .cinematic [data-scene="npc"] .options { grid-template-columns: 1fr; }
+    #campus-interactions .arcade .panel-heading { flex-direction: row; justify-content: start; align-items: center; }
+    #campus-interactions .arcade .panel-heading .metadata { margin-left: auto; }
+    #campus-interactions .arcade .emblem { display: none; }
+  }
+</style>
+<script>
+  {
+    const preview = document.getElementById("campus-interactions");
+    for (const design of preview.querySelectorAll(".campus-design")) {
+      let friends = 20;
+      let wallet = 200;
+      for (const button of design.querySelectorAll("[data-view]")) {
+        button.addEventListener("click", () => {
+          for (const tab of design.querySelectorAll("[data-view]")) {
+            tab.setAttribute("aria-pressed", String(tab === button));
+          }
+          for (const panel of design.querySelectorAll("[data-scene]")) {
+            panel.hidden = panel.dataset.scene !== button.dataset.view;
+          }
+        });
+      }
+      design.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        const panel = button?.closest("[data-scene]");
+        if (!panel) return;
+        const feedback = panel.querySelector(".feedback");
+        if (button.hasAttribute("data-close")) {
+          panel.hidden = true;
+          for (const tab of design.querySelectorAll("[data-view]")) {
+            tab.setAttribute("aria-pressed", "false");
+          }
+          design.querySelector('[data-view="' + panel.dataset.scene + '"]').focus();
+          return;
+        }
+        const price = Number(button.dataset.price || 0);
+        if (wallet < price) {
+          feedback.textContent = "餘額不足";
+          return;
+        }
+        wallet -= price;
+        if (button.dataset.friend) {
+          const previous = friends;
+          friends = Math.min(100, friends + Number(button.dataset.friend));
+          design.querySelector("[data-friendship]").textContent = friends + " / 100";
+          feedback.textContent = "好感 +" + (friends - previous);
+        }
+        if (button.dataset.meal) {
+          feedback.textContent = "已點餐 · " + button.dataset.meal;
+        }
+        design.querySelector("[data-wallet]").textContent = "NT$" + wallet;
+      });
+      if (globalThis.Tweak) {
+        const variables = getComputedStyle(design);
+        const style = { radius: parseFloat(variables.getPropertyValue("--radius")), accent: variables.getPropertyValue("--accent").trim() };
+        const tweak = new Tweak({
+          container: design,
+          onChange: () => {
+            design.style.setProperty("--radius", style.radius + "px");
+            design.style.setProperty("--accent", style.accent);
+          }
+        });
+        tweak.addSlider(style, "radius", { label: "圓角", min: 0, max: 24, unit: "px" });
+        tweak.addColorPicker(style, "accent", { label: "強調色", reference: "--accent" });
+      }
+    }
+  }
+</script>
+
+<script>
+  {
+    const variants = [...document.querySelectorAll("#campus-interactions > [data-variant]")];
+    const buttons = [...document.querySelectorAll("main > nav button")];
+    buttons.forEach((button, activeIndex) => {
+      button.addEventListener("click", () => {
+        variants.forEach((variant, index) => {
+          variant.hidden = index !== activeIndex;
+          buttons[index].setAttribute("aria-pressed", String(index === activeIndex));
+        });
+      });
+    });
+  }
+</script>
+</main>
+</body>
+</html>
