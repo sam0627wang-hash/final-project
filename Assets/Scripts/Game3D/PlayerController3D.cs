@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 // Third-person movement: WASD / arrow keys to walk (relative to the camera), Shift to run.
+// On the scooter: W throttle, S brake/reverse, A/D steer, Shift full throttle, Space hard brake.
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController3D : MonoBehaviour
 {
@@ -14,14 +15,21 @@ public class PlayerController3D : MonoBehaviour
     public Transform visual;   // the body, bobs a little while walking
 
     [Header("Scooter")]
+    // Vehicle-style controls: W = throttle, S = brake (then slow reverse), A / D = steer,
+    // Shift = full throttle, Space = hard brake. Steering is relative to the scooter, not the camera.
     public bool riding;
-    public float rideSpeed = 16f;        // hold Shift for full throttle (x1.3)
-    public float rideAccel = 9f;
-    public float rideTurnSpeed = 3.5f;
+    public float rideSpeed = 16f;        // top speed; hold Shift for full throttle (x1.3)
+    public float rideAccel = 8f;         // m/s^2 when holding W
+    public float rideBrake = 20f;        // m/s^2 when holding S (or Space) while moving forward
+    public float rideCoastDrag = 3f;     // slows down by itself when you let go of W
+    public float rideReverseSpeed = 3.5f;
+    public float rideMaxTurn = 110f;     // degrees per second at low/medium speed
+    public float grip = 1f;              // 1 = dry road; lower on wet roads (slower steering and braking)
     public Transform[] wheels;           // spun while riding
-    Vector3 rideVelocity;
+    float rideSpeedNow;                  // signed: + forward, - reverse
+    float steerSmooth;
     float lean;
-    public float Speed { get { return riding ? rideVelocity.magnitude : lastSpeed; } }
+    public float Speed { get { return riding ? Mathf.Abs(rideSpeedNow) : lastSpeed; } }
     float lastSpeed;
 
     CharacterController cc;
@@ -68,7 +76,8 @@ public class PlayerController3D : MonoBehaviour
 
         if (riding)
         {
-            RideUpdate(move, run);
+            bool brake = canMove && kb != null && kb.spaceKey.isPressed;
+            RideUpdate(input, run, brake);
             return;
         }
 
@@ -86,35 +95,51 @@ public class PlayerController3D : MonoBehaviour
         Animate(moving, run && moving);
     }
 
-    // Scooter: speeds up and slows down smoothly, turns more slowly, leans into corners
-    void RideUpdate(Vector3 move, bool throttle)
+    // Scooter: W throttle, S brake / reverse, A-D steer the handlebar. The scooter only ever moves
+    // the way it is facing, turns faster at low speed and a bit wider at top speed, and leans into corners.
+    void RideUpdate(Vector2 input, bool fullThrottle, bool handBrake)
     {
         float dt = Time.deltaTime;
-        Vector3 wanted = move * rideSpeed * (throttle ? 1.3f : 1f);
-        float rate = wanted.sqrMagnitude > 0.01f ? rideAccel : rideAccel * 1.4f;   // braking is a bit stronger
-        rideVelocity = Vector3.MoveTowards(rideVelocity, wanted, rate * dt);
+        float top = rideSpeed * (fullThrottle ? 1.3f : 1f);
 
-        float yawBefore = transform.eulerAngles.y;
-        if (rideVelocity.sqrMagnitude > 0.2f)
+        // --- speed ---
+        float brake = rideBrake * Mathf.Lerp(0.55f, 1f, grip);   // wet roads: longer braking distance
+        if (handBrake)
+            rideSpeedNow = Mathf.MoveTowards(rideSpeedNow, 0f, brake * 1.3f * dt);
+        else if (input.y > 0.1f)
         {
-            Quaternion target = Quaternion.LookRotation(rideVelocity.normalized);
-            transform.rotation = Quaternion.Slerp(transform.rotation, target, rideTurnSpeed * dt);
-            // only move the way the scooter is facing (it can't slide sideways)
-            rideVelocity = transform.forward * Vector3.Dot(rideVelocity, transform.forward);
+            // throttle: if rolling backwards, brake first
+            float a = rideSpeedNow < 0f ? brake : rideAccel;
+            rideSpeedNow = Mathf.MoveTowards(rideSpeedNow, top, a * dt);
         }
-        float turnRate = dt > 0f ? Mathf.DeltaAngle(yawBefore, transform.eulerAngles.y) / dt : 0f;
+        else if (input.y < -0.1f)
+        {
+            // brake while going forward, then creep backwards
+            if (rideSpeedNow > 0.3f) rideSpeedNow = Mathf.MoveTowards(rideSpeedNow, 0f, brake * dt);
+            else rideSpeedNow = Mathf.MoveTowards(rideSpeedNow, -rideReverseSpeed, 4f * dt);
+        }
+        else
+            rideSpeedNow = Mathf.MoveTowards(rideSpeedNow, 0f, rideCoastDrag * dt);
 
-        Vector3 v = rideVelocity;
+        // --- steering (relative to the scooter) ---
+        steerSmooth = Mathf.MoveTowards(steerSmooth, input.x, 6f * dt);      // handlebar doesn't snap
+        float abs = Mathf.Abs(rideSpeedNow);
+        float lowSpeedGrip = Mathf.Clamp01(abs / 2.5f);                       // can't turn while standing still
+        float highSpeedDamp = Mathf.Lerp(1f, 0.55f, Mathf.Clamp01(abs / (rideSpeed * 1.3f)));
+        float turnRate = steerSmooth * rideMaxTurn * Mathf.Lerp(0.7f, 1f, grip) * lowSpeedGrip * highSpeedDamp * Mathf.Sign(rideSpeedNow == 0f ? 1f : rideSpeedNow);
+        transform.Rotate(0f, turnRate * dt, 0f, Space.World);
+
+        // --- move ---
+        Vector3 v = transform.forward * rideSpeedNow;
         v.y = verticalSpeed;
         CollisionFlags flags = cc.Move(v * dt);
-        if ((flags & CollisionFlags.Sides) != 0) rideVelocity *= 0.5f;   // bumped into something
+        if ((flags & CollisionFlags.Sides) != 0) rideSpeedNow *= 0.5f;   // bumped into something
 
-        float speed = rideVelocity.magnitude;
-        lean = Mathf.Lerp(lean, Mathf.Clamp(-turnRate * speed * 0.012f, -18f, 18f), 1f - Mathf.Exp(-6f * dt));
+        lean = Mathf.Lerp(lean, Mathf.Clamp(-turnRate * abs * 0.012f, -18f, 18f), 1f - Mathf.Exp(-6f * dt));
 
         if (wheels != null)
             foreach (var w in wheels)
-                if (w != null) w.Rotate(Vector3.right, speed / 0.24f * Mathf.Rad2Deg * dt, Space.Self);
+                if (w != null) w.Rotate(Vector3.right, rideSpeedNow / 0.24f * Mathf.Rad2Deg * dt, Space.Self);
 
         RidePose();
     }
@@ -142,7 +167,8 @@ public class PlayerController3D : MonoBehaviour
     {
         riding = true;
         wheels = scooterWheels;
-        rideVelocity = Vector3.zero;
+        rideSpeedNow = 0f;
+        steerSmooth = 0f;
         lean = 0f;
         rideRoot = scooterRoot;
         scooterRoot.SetParent(transform, false);
@@ -155,7 +181,7 @@ public class PlayerController3D : MonoBehaviour
     public Transform StopRiding()
     {
         riding = false;
-        rideVelocity = Vector3.zero;
+        rideSpeedNow = 0f;
         var scooter = rideRoot;
         rideRoot = null;
         wheels = null;

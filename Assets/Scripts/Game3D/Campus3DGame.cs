@@ -131,6 +131,23 @@ public class Campus3DGame : MonoBehaviour
     string encounterTitle;
     bool momHelped;
 
+    // weather (rolled every morning; see WeatherSystem)
+    WeatherSystem weather;
+    public int umbrellaPrice = 199;
+    public int raincoatPrice = 249;
+    bool hasUmbrella, hasRaincoat, umbrellaOrdered, raincoatOrdered;
+    float wetness;            // 0..100, you get soaked at 100
+    float umbrellaRainTime;
+    bool soakedToday;
+    Transform umbrellaModel;
+    static readonly Color ShopColor = new Color(0.93f, 0.3f, 0.18f);
+    static readonly Color WeatherColor = new Color(0.12f, 0.52f, 0.78f);
+
+    // endings & achievements (see Achievements.cs)
+    RunRecord run = new RunRecord();
+    readonly Queue<string> achievementQueue = new Queue<string>();
+    Coroutine achievementRoutine;
+
     // ------------------------------------------------------------------ setup
 
     void Start()
@@ -146,6 +163,8 @@ public class Campus3DGame : MonoBehaviour
         player.cameraTransform = cam.transform;
 
         ui = GameUI3D.Build();
+        weather = WeatherSystem.Create(cam.transform, sun);
+        ui.phone.onOrder = OrderItem;
         SpawnFriends();
         ui.skipButton.onClick.AddListener(OnSkip);
         ui.phone.provider = BuildSnapshot;
@@ -217,6 +236,15 @@ public class Campus3DGame : MonoBehaviour
         headR.transform.localRotation = Quaternion.Euler(0f, -45f, 0f);
         guideArrow.gameObject.SetActive(false);
 
+        // umbrella, opened automatically when it rains (if you own one)
+        umbrellaModel = new GameObject("Umbrella").transform;
+        umbrellaModel.SetParent(go.transform, false);
+        umbrellaModel.localPosition = new Vector3(0.3f, 0f, 0.12f);
+        CampusWorld.Prim(PrimitiveType.Cylinder, "Handle", umbrellaModel, new Vector3(0f, 1.72f, 0f), new Vector3(0.035f, 0.5f, 0.035f), new Color(0.22f, 0.18f, 0.16f), false);
+        CampusWorld.Prim(PrimitiveType.Sphere, "Canopy", umbrellaModel, new Vector3(0f, 2.26f, 0f), new Vector3(1.4f, 0.34f, 1.4f), new Color(0.15f, 0.3f, 0.62f), false);
+        CampusWorld.Prim(PrimitiveType.Sphere, "Tip", umbrellaModel, new Vector3(0f, 2.44f, 0f), new Vector3(0.07f, 0.07f, 0.07f), new Color(0.85f, 0.85f, 0.88f), false);
+        umbrellaModel.gameObject.SetActive(false);
+
         nameplate = CampusWorld.Label3D(go.transform, go.transform.position + Vector3.up * 2.8f, "Player", 5f, Color.white);
 
         player = go.AddComponent<PlayerController3D>();
@@ -249,6 +277,7 @@ public class Campus3DGame : MonoBehaviour
         ui.phone.Close();
         ui.phone.ClearAll();
         momHelped = false;
+        ResetWeatherGear();
         SetTimeOfDay(8f);
         ui.characterUI.Show(CharacterProfile.All(), ShowCustomize);
     }
@@ -316,6 +345,8 @@ public class Campus3DGame : MonoBehaviour
         database.SetCharacter(profile.id);
         hasShown = false;
         day = 0;
+        run = new RunRecord();
+        ResetWeatherGear();
 
         nameplate.text = playerName;
 
@@ -330,6 +361,8 @@ public class Campus3DGame : MonoBehaviour
         ClearEventMarker();
         ClearCampusStuff();
         if (day > 0) FriendsNewDay();
+        if (day == 1) Unlock("first_day");
+        if (day > 0 && weather.Today == WeatherSystem.Kind.Storm) Unlock("storm");
         day++;
         if (day > totalDays)
         {
@@ -345,6 +378,14 @@ public class Campus3DGame : MonoBehaviour
         rodeHomeToday = false;
         walkingToDormTonight = false;
 
+        // today's weather, and anything ordered online yesterday
+        weather.NewDay();
+        soakedToday = false;
+        wetness = 0f;
+        DeliverOrders();
+        var weatherEffect = weather.MorningEffect();
+        stats.Apply(weatherEffect);
+
         phases = BuildPhases();
         phaseIndex = 0;
         clock = phases[0].hour;
@@ -352,7 +393,9 @@ public class Campus3DGame : MonoBehaviour
         SetTimeOfDay(clock);
         RefreshUI();
         ShowBanner("Day " + day);
-        if (morningFare > 0) ShowToast("Bus to campus  -NT$" + morningFare);
+        string weatherFx = EffectText.Format(weatherEffect, "#7CFC9A", "#FF8A80");
+        ShowToast(WeatherSystem.Name(weather.Today) + "  " + weather.TodayTemp + "°C" + (weatherFx == "" ? "" : "  " + weatherFx) +
+                  (morningFare > 0 ? "     Bus to campus  -NT$" + morningFare : ""));
 
         string fail = stats.CheckFail();
         if (fail != null) { ShowEnding(fail); return; }
@@ -588,6 +631,9 @@ public class Campus3DGame : MonoBehaviour
 
         Vector3 pos = player.transform.position;
         UpdateScooter(pos, kb);
+        if (state != State.Walking) return;   // (the scooter can end the game, e.g. a fine)
+        UpdateWeather();
+        if (state != State.Walking) return;
         UpdateGuideArrow(pos);
         if (CheckEncounters(pos)) return;
 
@@ -721,7 +767,8 @@ public class Campus3DGame : MonoBehaviour
     void Msg(string from, string text, Color color)
     {
         ui.phone.AddMessage(from, text, color, Stamp());
-        ShowToast("New message from " + from + "  [Tab]");
+        // don't cover a more important toast (the morning weather, getting soaked...); the phone badge still shows
+        if (toastRoutine == null) ShowToast("New message from " + from + "  [Tab]");
     }
 
     PhoneSnapshot BuildSnapshot()
@@ -785,7 +832,57 @@ public class Campus3DGame : MonoBehaviour
             snap.scooterPos = scooter.root.position;
             snap.scooterWhere = NearestPlaceName(scooter.root.position);
         }
+
+        FillWeatherSnapshot(snap);
+        FillAwardsSnapshot(snap);
         return snap;
+    }
+
+    void FillWeatherSnapshot(PhoneSnapshot snap)
+    {
+        if (weather == null) return;
+        snap.weatherTile = weather.TodayTemp + "°";
+        var sb = new StringBuilder();
+        sb.Append("<b>Today</b>   <color=#5A6270>").Append(WeatherSystem.Chinese(weather.Today)).Append("</color>\n");
+        sb.Append("<size=150%><b>").Append(weather.TodayTemp).Append("°C</b></size>   ").Append(WeatherSystem.Name(weather.Today)).Append("\n");
+        sb.Append(weather.RainingNow ? "<color=#1A73C8><b>Raining right now</b></color>" : "<color=#1B8F5A>Dry right now</color>").Append("\n");
+        sb.Append("<size=88%><color=#5A6270>").Append(weather.Tip(weather.Today)).Append("</color></size>\n\n");
+        sb.Append("<b>Tomorrow</b>   ").Append(WeatherSystem.Name(weather.Tomorrow)).Append("  ").Append(weather.TomorrowTemp).Append("°C\n");
+        sb.Append("<size=88%><color=#5A6270>").Append(weather.Tip(weather.Tomorrow)).Append("</color></size>\n\n");
+        sb.Append("<b>Rain gear</b>\n");
+        sb.Append("Umbrella: ").Append(GearState(hasUmbrella, umbrellaOrdered)).Append("\n");
+        sb.Append("Raincoat: ").Append(GearState(hasRaincoat, raincoatOrdered)).Append("  <size=85%><color=#8A90A0>(for the scooter)</color></size>");
+        if (wetness >= 1f) sb.Append("\n<color=#1A73C8>You are ").Append(Mathf.RoundToInt(wetness)).Append("% wet.</color>");
+        snap.weatherText = sb.ToString();
+        snap.canOrderUmbrella = !hasUmbrella && !umbrellaOrdered;
+        snap.canOrderRaincoat = !hasRaincoat && !raincoatOrdered;
+    }
+
+    static string GearState(bool owned, bool ordered)
+    {
+        if (owned) return "<color=#1B8F5A>yes</color>";
+        if (ordered) return "<color=#C77800>arriving tomorrow</color>";
+        return "<color=#C62828>none</color>";
+    }
+
+    static void FillAwardsSnapshot(PhoneSnapshot snap)
+    {
+        snap.awardsTile = Achievements.UnlockedCount + "/" + Achievements.All.Length;
+        snap.awardsHeader = "Achievements  " + Achievements.UnlockedCount + " / " + Achievements.All.Length +
+                            "\nEndings found  " + Achievements.EndingCount + " / " + Endings.All.Length;
+        foreach (var a in Achievements.All)
+        {
+            if (Achievements.Has(a.id))
+                snap.achievements.Add("<color=#B07A00><b>" + a.title + "</b></color>\n<size=85%>" + a.desc + "</size>");
+            else if (a.hidden)
+                snap.achievements.Add("<color=#A0A4AE><b>???</b>\n<size=85%>Hidden achievement</size></color>");
+            else
+                snap.achievements.Add("<color=#8A90A0><b>" + a.title + "</b>\n<size=85%>" + a.desc + "</size></color>");
+        }
+        foreach (var e in Endings.All)
+            snap.endings.Add(Achievements.HasEnding(e.id)
+                ? "<color=#" + ColorUtility.ToHtmlStringRGB(e.color) + "><b>" + e.title + "</b></color>"
+                : "<color=#A0A4AE>???  <size=85%>(" + (e.good ? "ending" : "game over") + ")</size></color>");
     }
 
     string NearestPlaceName(Vector3 pos)
@@ -803,9 +900,14 @@ public class Campus3DGame : MonoBehaviour
     // daily messages: reminders, friends chatting, Mom
     void DailyMessages()
     {
+        if (WeatherSystem.HasRain(weather.Tomorrow) && !hasUmbrella && !umbrellaOrdered)
+            Msg("CWA Weather", "Forecast for tomorrow: " + WeatherSystem.Name(weather.Tomorrow) + ", " + weather.TomorrowTemp +
+                "°C. You don't have an umbrella yet - order one in the Weather app and it arrives tomorrow morning.", WeatherColor);
+
         if (day == 1)
         {
-            Msg("CCU", "Welcome to National Chung Cheng University! Open the Schedule app to see what's coming up.", new Color(0.2f, 0.45f, 0.8f));
+            Msg("CCU", "Welcome to National Chung Cheng University! Open the Schedule app to see what's coming up, " +
+                "the Weather app for the forecast, and Awards for achievements and endings you've found.", new Color(0.2f, 0.45f, 0.8f));
             if (friends.Count > 0) Msg(friends[0].name, "Hey! I'm hanging out by the Administration Building. Come say hi!", friends[0].look.ShirtColor);
             return;
         }
@@ -878,7 +980,7 @@ public class Campus3DGame : MonoBehaviour
     {
         if (hasScooter)
             ui.scooterHud.text = "Scooter  <color=" + (fuel < 20f ? "#FF6B6B" : "#FFD84D") + ">Fuel " + Mathf.RoundToInt(fuel) + "%</color>" +
-                                 (player.riding ? "   <size=80%>[F] get off   Shift: throttle</size>" : "   <size=80%>[F] ride (stand next to it)</size>");
+                                 (player.riding ? "   <size=80%>W gas  S brake  A/D steer  Shift boost  [F] get off</size>" : "   <size=80%>[F] ride (stand next to it)</size>");
         else if (ui.scooterHud.text != "") ui.scooterHud.text = "";
 
         if (kb != null && kb.fKey.wasPressedThisFrame)
@@ -896,6 +998,9 @@ public class Campus3DGame : MonoBehaviour
         Vector3 d = pos - lastRidePos;
         d.y = 0f;
         lastRidePos = pos;
+        float ridden = run.metersRidden;
+        run.metersRidden += d.magnitude;
+        if (ridden < 3000f && run.metersRidden >= 3000f) Unlock("road_trip");
         fuel = Mathf.Max(0f, fuel - d.magnitude * fuelPerMeter);
         if (fuel <= 0f)
         {
@@ -920,6 +1025,7 @@ public class Campus3DGame : MonoBehaviour
                     stats.Apply(new Effect { money = -plazaFine, mood = -3 });
                     RefreshUI();
                     Msg("Campus Security", "You were fined NT$" + plazaFine + " for riding a scooter on the Fountain Plaza.", new Color(0.3f, 0.3f, 0.35f));
+                    Unlock("outlaw");
                     string fail = stats.CheckFail();
                     if (fail != null) ShowEnding(fail);
                 }
@@ -1006,6 +1112,7 @@ public class Campus3DGame : MonoBehaviour
             stats.Apply(c.effect);
             RefreshUI();
             hasScooter = true;
+            Unlock("rider");
             fuel = 100f;
             scooter = CampusWorld.BuildScooter(null, appearance.ShirtColor);
             scooter.root.position = player.transform.position + player.transform.right * 1.2f;
@@ -1085,6 +1192,8 @@ public class Campus3DGame : MonoBehaviour
             if (sfx != null) sfx.Click();
             stats.Apply(study.effect);
             RefreshUI();
+            run.studySessions++;
+            if (run.studySessions >= 5) Unlock("bookworm");
         });
     }
 
@@ -1114,6 +1223,10 @@ public class Campus3DGame : MonoBehaviour
             moneyReason = shop.displayName;
             stats.Apply(choice.effect);
             RefreshUI();
+            run.stallsTried.Add(shop.id);
+            if (run.stallsTried.Count >= StreetFoodMenus.Count) Unlock("foodie");
+            string fail = stats.CheckFail();
+            if (fail != null) ShowEnding(fail);
         });
     }
 
@@ -1307,7 +1420,11 @@ public class Campus3DGame : MonoBehaviour
     {
         if (sfx != null) sfx.Click();
         var ph = Current;
-        if (ph != null && ph.kind == "work") clock += WorkHours(c);
+        if (ph != null && ph.kind == "work")
+        {
+            clock += WorkHours(c);
+            run.workHours += WorkHours(c);
+        }
         else clock += 0.5f;   // a meal takes half an hour
         moneyReason = ph == null ? c.label : ph.kind == "work" ? "Part-time job (" + c.label + ")" : c.label + " (" + ph.label + ")";
         stats.Apply(c.effect);
@@ -1334,6 +1451,15 @@ public class Campus3DGame : MonoBehaviour
             if (!string.IsNullOrEmpty(outcome.sets)) flags.Add(outcome.sets);
         }
 
+        // exams: outcomes are always (aced, passed, failed)
+        if (todaysEvent != null && outcome != null && (todaysEvent.id == "final_exam" || todaysEvent.id.StartsWith("midterm_")))
+        {
+            run.examsTaken++;
+            int result = System.Array.IndexOf(choice.outcomes, outcome);
+            if (result == 0) { run.examsAced++; Unlock("ace"); }
+            else if (result == choice.outcomes.Length - 1) run.examsFailed++;
+        }
+
         // chain flag (optional)
         if (!string.IsNullOrEmpty(choice.sets) && (choice.setChance <= 0 || Random.Range(0, 100) < choice.setChance))
             flags.Add(choice.sets);
@@ -1343,6 +1469,13 @@ public class Campus3DGame : MonoBehaviour
         ClearEventMarker();
 
         string fail = stats.CheckFail();
+        // midterms and the final are graded right away: below 60 and the game ends early
+        bool isExam = todaysEvent != null && (todaysEvent.id == "final_exam" || todaysEvent.id.StartsWith("midterm_"));
+        if (fail == null && isExam)
+        {
+            fail = stats.GradeCheck(todaysEvent.title);
+            if (fail != null && outcome != null && !string.IsNullOrEmpty(outcome.text)) fail = outcome.text + "\n" + fail;
+        }
         if (fail != null) { CloseCard(); ShowEnding(fail); return; }
 
         if (outcome != null && !string.IsNullOrEmpty(outcome.text))
@@ -1420,19 +1553,37 @@ public class Campus3DGame : MonoBehaviour
         float elevation = hour > 20.5f ? 35f : Mathf.Sin(t * Mathf.PI) * 55f + 10f;
         sun.transform.rotation = Quaternion.Euler(elevation, -40f + t * 140f, 0f);
         sun.color = Color.Lerp(from.sun, to.sun, blend);
-        sun.intensity = Mathf.Lerp(from.intensity, to.intensity, blend);
+
+        // today's weather greys out the sky, dims the sun and pulls the fog in
+        Color ambient = Color.Lerp(from.ambient, to.ambient, blend);
+        float intensity = Mathf.Lerp(from.intensity, to.intensity, blend);
+        float clouds = Mathf.Lerp(from.clouds, to.clouds, blend);
+        float fogStart = 55f, fogEnd = 150f;
+        float overcast = weather != null ? weather.Overcast(hour) : 0f;
+        if (weather != null) weather.Tint(hour, ref horizon, ref zenith, ref ambient, ref intensity, ref clouds, out fogStart, out fogEnd);
+        sun.intensity = intensity;
+        sun.shadowStrength = Mathf.Lerp(0.8f, 0.3f, overcast);
 
         cam.backgroundColor = horizon;
         RenderSettings.fogColor = horizon;
-        RenderSettings.ambientLight = Color.Lerp(from.ambient, to.ambient, blend);
+        RenderSettings.fogStartDistance = fogStart;
+        RenderSettings.fogEndDistance = fogEnd;
+        RenderSettings.ambientLight = ambient;
         if (campusSky != null)
         {
             campusSky.SetColor("_Horizon", horizon);
             campusSky.SetColor("_Zenith", zenith);
             campusSky.SetColor("_CloudTint", Color.Lerp(horizon, sun.color, 0.37f));
-            campusSky.SetFloat("_CloudStrength", Mathf.Lerp(from.clouds, to.clouds, blend));
+            campusSky.SetFloat("_CloudStrength", clouds);
         }
-        world.SetLampsOn(hour >= 18f);
+        world.SetLampsOn(hour >= 18f || overcast > 0.85f);
+
+        if (weather != null)
+        {
+            weather.Apply(hour);
+            player.grip = weather.RainingNow ? 0f : 1f;   // wet roads
+            UpdateWeatherHud();
+        }
     }
 
     static string Clock(float hour)
@@ -1553,33 +1704,45 @@ public class Campus3DGame : MonoBehaviour
         int rank;
         var board = Leaderboard.Add(entry, out rank);
 
-        string summary;
-        if (!survived)
+        // which of the 13 endings did you get?
+        var ending = Endings.Pick(stats, profile, run, friends, survived);
+        bool newEnding = Achievements.MarkEnding(ending.id);
+        if (survived)
         {
-            ui.endingTitle.text = "Game Over";
-            summary = profile.displayName + "\n" + failReason + "\n\nYou lasted until day " + daysLived;
-            if (sfx != null) sfx.GameOver();
+            Unlock("survivor");
+            if (stats.Grade >= 90) Unlock("honor");
+            if (stats.Money >= 10000) Unlock("saver");
+            if (run.examsTaken >= 4 && run.examsFailed == 0) Unlock("no_retakes");
+            if (sfx != null) sfx.Win();
         }
         else
         {
-            string title;
-            if (stats.Grade >= 80 && stats.Mood >= 60) title = "Life Winner";
-            else if (stats.Grade >= 80) title = "Overachiever (a bit tired)";
-            else if (stats.Mood >= 80) title = "Happy-Go-Lucky";
-            else if (stats.Money >= 5000) title = "Frugal Master";
-            else title = "Made It Through the Month";
-
-            ui.endingTitle.text = "Monthly Summary: " + title;
-            summary =
-                "Character: " + profile.displayName + "\n" +
-                "Money left: " + stats.Money + "   Total spent: " + stats.TotalSpent + "\n" +
-                "Energy: " + stats.Energy + "   Grade: " + stats.Grade + "   Mood: " + stats.Mood;
-            if (sfx != null) sfx.Win();
+            Unlock("game_over");
+            if (sfx != null) sfx.GameOver();
         }
+        if (Achievements.EndingCount >= 5) Unlock("collector");
+
+        ui.endingTitle.text = "<size=50%><color=#8A90A0>" + (survived ? "ENDING" : "GAME OVER") +
+                              (newEnding ? "   <color=#D4880F>NEW!</color>" : "") + "</color></size>\n" +
+                              "<color=#" + ColorUtility.ToHtmlStringRGB(ending.color) + ">" + ending.title + "</color>";
+
+        string summary = "<i>" + ending.epilogue + "</i>\n\n";
+        if (!survived) summary += failReason + "  (day " + daysLived + ")\n";
+        summary += profile.displayName + "   Money NT$" + stats.Money + " (spent " + stats.TotalSpent + ")   Energy " + stats.Energy +
+                   "   Grade " + stats.Grade + "   Mood " + stats.Mood;
 
         var fs = new List<string>();
         foreach (var f in friends) fs.Add(f.name + " " + f.friendship);
         summary += "\nFriendship: " + string.Join("   ", fs.ToArray());
+
+        summary += "\n\nEndings found <b>" + Achievements.EndingCount + " / " + Endings.All.Length + "</b>" +
+                   "        Achievements <b>" + Achievements.UnlockedCount + " / " + Achievements.All.Length + "</b>";
+        if (run.newAchievements.Count > 0)
+        {
+            var titles = new List<string>();
+            foreach (var id in run.newAchievements) titles.Add(Achievements.Get(id).title);
+            summary += "\n<color=#B07A00>New this month: " + string.Join(", ", titles.ToArray()) + "</color>";
+        }
 
         summary += "\n\nScore: " + score + "     Rank: " + rank + " / " + Mathf.Max(board.Count, rank);
         ui.endingBody.text = summary;
@@ -1657,6 +1820,7 @@ public class Campus3DGame : MonoBehaviour
 
         state = State.Minigame;
         player.canMove = false;
+        weather.Suppress(true);   // the pool table is indoors
         cameraFollow.enabled = false;
         ui.hudRoot.SetActive(false);
         ui.promptRoot.SetActive(false);
@@ -1669,8 +1833,13 @@ public class Campus3DGame : MonoBehaviour
         int wins = 0;
         foreach (var r in results) if (r) wins++;
         int losses = results.Count - wins;
+        run.poolWins += wins;
+        run.poolGames += results.Count;
+        if (wins > 0) Unlock("pool_win");
+        if (run.poolWins >= 5) Unlock("pool_master");
 
         clock += hours;
+        weather.Suppress(false);
         cameraFollow.enabled = true;
         cameraFollow.SnapToTarget();
         ui.hudRoot.SetActive(true);
@@ -1697,6 +1866,185 @@ public class Campus3DGame : MonoBehaviour
         state = State.Card;
         player.canMove = false;
         ui.cardUI.ShowResult(title, body, CloseCard);
+    }
+
+    // ------------------------------------------------------------------ weather
+
+    void ResetWeatherGear()
+    {
+        weather.StartNewGame();
+        hasUmbrella = hasRaincoat = umbrellaOrdered = raincoatOrdered = false;
+        wetness = 0f;
+        umbrellaRainTime = 0f;
+        soakedToday = false;
+        if (umbrellaModel != null) umbrellaModel.gameObject.SetActive(false);
+        ui.weatherHud.text = "";
+    }
+
+    // things ordered in the Weather app arrive the next morning
+    void DeliverOrders()
+    {
+        if (umbrellaOrdered)
+        {
+            umbrellaOrdered = false;
+            hasUmbrella = true;
+            Msg("Shopee", "Your umbrella was delivered! You'll open it automatically when it rains.", ShopColor);
+        }
+        if (raincoatOrdered)
+        {
+            raincoatOrdered = false;
+            hasRaincoat = true;
+            Msg("Shopee", "Your raincoat was delivered! You'll wear it on the scooter when it rains.", ShopColor);
+        }
+    }
+
+    void OrderItem(string item)
+    {
+        if (state != State.Walking || stats == null) return;
+        bool umbrella = item == "umbrella";
+        if (umbrella ? (hasUmbrella || umbrellaOrdered) : (hasRaincoat || raincoatOrdered)) return;
+        int price = umbrella ? umbrellaPrice : raincoatPrice;
+        if (stats.Money <= price) { ShowToast("Not enough money for that."); return; }
+
+        if (sfx != null) sfx.Click();
+        moneyReason = "Shopee: " + item;
+        stats.Apply(new Effect { money = -price });
+        if (umbrella) umbrellaOrdered = true; else raincoatOrdered = true;
+        RefreshUI();
+        Msg("Shopee", "Order placed! Your " + item + " (NT$" + price + ") will be delivered tomorrow morning.", ShopColor);
+    }
+
+    // Walking or riding in the rain gets you wet. At 100% you're soaked: Mood -6, Energy -4 (once a day).
+    void UpdateWeather()
+    {
+        float dt = Time.deltaTime;
+        bool raining = weather.RainingNow;
+        bool showUmbrella = raining && hasUmbrella && !player.riding;
+        if (umbrellaModel.gameObject.activeSelf != showUmbrella) umbrellaModel.gameObject.SetActive(showUmbrella);
+
+        if (!raining)
+        {
+            if (wetness > 0f)
+            {
+                float before = wetness;
+                wetness = Mathf.Max(0f, wetness - 3f * dt);   // drying off
+                if (Mathf.FloorToInt(before) != Mathf.FloorToInt(wetness)) UpdateWeatherHud();
+            }
+            return;
+        }
+
+        bool storm = weather.Today == WeatherSystem.Kind.Storm;
+        bool moving = player.Speed > 0.5f;
+        float rate;                                           // % per second
+        if (player.riding) rate = hasRaincoat ? 1.2f : 9f;
+        else if (hasUmbrella) rate = storm ? 2.5f : 0f;       // the wind blows the rain under your umbrella
+        else rate = moving ? 5f : 3f;
+        if (storm) rate *= 1.4f;
+
+        float old = wetness;
+        wetness = Mathf.Min(100f, wetness + rate * dt);
+        if (Mathf.FloorToInt(old) != Mathf.FloorToInt(wetness)) UpdateWeatherHud();
+
+        if (hasUmbrella && !player.riding && moving)
+        {
+            float t0 = umbrellaRainTime;
+            umbrellaRainTime += dt;
+            if (t0 < 8f && umbrellaRainTime >= 8f) Unlock("prepared");
+        }
+
+        if (wetness >= 100f && !soakedToday)
+        {
+            soakedToday = true;
+            run.soakedDays++;
+            stats.Apply(new Effect { mood = -6, energy = -4 });
+            RefreshUI();
+            ShowToast("You got soaked!  Mood -6  Energy -4" + (hasUmbrella ? "" : "     (Order an umbrella in the phone's Weather app)"));
+            Unlock("drenched");
+            string fail = stats.CheckFail();
+            if (fail != null) ShowEnding(fail);
+        }
+    }
+
+    void UpdateWeatherHud()
+    {
+        if (ui == null || weather == null || profile == null) return;
+        string text = WeatherSystem.Name(weather.Today) + "  " + weather.TodayTemp + "°C";
+        if (weather.RainingNow) text += "   <color=#8FD3FF>Raining</color>";
+        else if (weather.Today == WeatherSystem.Kind.Showers && clock < 14f) text += "   <color=#C8D0DC>Rain from 14:00</color>";
+        if (weather.RainingNow && hasUmbrella && (player == null || !player.riding)) text += "   <size=85%>(umbrella)</size>";
+        if (wetness >= 1f)
+            text += "   <color=" + (wetness >= 100f ? "#FF8A80" : "#8FD3FF") + ">Wet " + Mathf.RoundToInt(wetness) + "%</color>";
+        ui.weatherHud.text = text;
+    }
+
+    // ------------------------------------------------------------------ achievements
+
+    void Unlock(string id)
+    {
+        if (!Achievements.Unlock(id)) return;   // already had it
+        run.newAchievements.Add(id);
+        achievementQueue.Enqueue(id);
+        if (achievementRoutine == null) achievementRoutine = StartCoroutine(AchievementPopups());
+    }
+
+    IEnumerator AchievementPopups()
+    {
+        while (achievementQueue.Count > 0)
+        {
+            var def = Achievements.Get(achievementQueue.Dequeue());
+            ui.achievementText.text = "<size=65%><color=#FFD24D>ACHIEVEMENT UNLOCKED</color></size>\n<b>" + def.title +
+                                      "</b>\n<size=62%><color=#C8CCD6>" + def.desc + "</color></size>";
+            ui.achievementRoot.SetActive(true);
+            if (sfx != null) sfx.Good();
+            yield return new WaitForSeconds(3f);
+            ui.achievementRoot.SetActive(false);
+            yield return new WaitForSeconds(0.25f);
+        }
+        achievementRoutine = null;
+    }
+
+    void CheckFriendAchievements()
+    {
+        int lowest = 100;
+        bool bestFriend = false;
+        foreach (var f in friends)
+        {
+            lowest = Mathf.Min(lowest, f.friendship);
+            if (f.friendship >= 80) bestFriend = true;
+        }
+        if (bestFriend) Unlock("best_friend");
+        if (friends.Count > 0 && lowest >= 40) Unlock("social");
+    }
+
+    // Right-click the Campus3DGame component in the Inspector while playing:
+    [ContextMenu("Debug: Make It Storm")]
+    void DebugStorm()
+    {
+        if (!Application.isPlaying || weather == null || profile == null) return;
+        weather.DebugSetToday(WeatherSystem.Kind.Storm);
+        SetTimeOfDay(clock);
+    }
+
+    [ContextMenu("Debug: Clear Weather")]
+    void DebugSunny()
+    {
+        if (!Application.isPlaying || weather == null || profile == null) return;
+        weather.DebugSetToday(WeatherSystem.Kind.Sunny);
+        SetTimeOfDay(clock);
+    }
+
+    [ContextMenu("Debug: End The Month Now")]
+    void DebugEndMonth()
+    {
+        if (!Application.isPlaying || profile == null || state == State.Ended) return;
+        ShowEnding(null);
+    }
+
+    [ContextMenu("Reset Achievements and Endings")]
+    void ResetAchievements()
+    {
+        Achievements.ResetAll();
+        Debug.Log("Achievements and endings reset");
     }
 
     // ------------------------------------------------------------------ friends
@@ -1761,6 +2109,7 @@ public class Campus3DGame : MonoBehaviour
             f.daysWithoutTalking = 0;
             UpdateFriendLabel(f);
             lastNear = null;
+            CheckFriendAchievements();
 
             moneyReason = c.label;
             stats.Apply(c.effect);

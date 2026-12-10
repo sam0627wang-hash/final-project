@@ -36,10 +36,21 @@ public class PhoneSnapshot
     public bool hasScooter, riding;
     public float fuel;          // 0..100
     public string scooterWhere = "";
+
+    // weather
+    public string weatherTile = "";      // e.g. "31°", shown on the app icon
+    public string weatherText = "";
+    public bool canOrderUmbrella, canOrderRaincoat;
+
+    // achievements & endings
+    public string awardsTile = "";       // e.g. "4/20"
+    public List<string> achievements = new List<string>();
+    public List<string> endings = new List<string>();
+    public string awardsHeader = "";
 }
 
-// The in-game phone (Tab). A home screen with app icons, and six apps:
-// Messages, Map, Wallet, Friends, Schedule and Scooter.
+// The in-game phone (Tab). A home screen with app icons, and eight apps:
+// Messages, Map, Wallet, Friends, Schedule, Scooter, Weather and Awards.
 public class PhoneUI : MonoBehaviour
 {
     struct Message { public string from, text, time; public Color color; public bool unread; }
@@ -52,6 +63,7 @@ public class PhoneUI : MonoBehaviour
     public Action onUnreadChanged;
     public Action onClosed;
     public Func<PhoneSnapshot> provider;
+    public Action<string> onOrder;     // "umbrella" / "raincoat" from the Weather app
 
     PhoneSnapshot data = new PhoneSnapshot();
     RectTransform screen;
@@ -70,6 +82,10 @@ public class PhoneUI : MonoBehaviour
     // app contents
     RectTransform messageList, walletList;
     TMP_Text walletBalance, walletSpent, friendsText, scheduleText, scooterText;
+    TMP_Text weatherText, weatherTile, awardsTile, awardsHeader;
+    GameObject umbrellaButton, raincoatButton;
+    RectTransform awardsList;
+    bool awardsDirty;
     Image fuelFill;
     RectTransform mapDynamic, playerMarker, scooterMarker, selectionMarker;
     TMP_Text mapPlaceName, mapPlaceInfo;
@@ -152,6 +168,8 @@ public class PhoneUI : MonoBehaviour
         apps["Friends"] = TextApp("Friends", out friendsText);
         apps["Schedule"] = TextApp("Schedule", out scheduleText);
         BuildScooterApp();
+        BuildWeatherApp();
+        BuildAwardsApp();
         ShowApp("");
     }
 
@@ -177,11 +195,12 @@ public class PhoneUI : MonoBehaviour
         Anchor(appsHeading.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -21f), new Vector2(-50f, 44f));
 
-        string[] names = { "Messages", "Map", "Wallet", "Friends", "Schedule", "Scooter" };
+        string[] names = { "Messages", "Map", "Wallet", "Friends", "Schedule", "Scooter", "Weather", "Awards" };
         Color[] colors =
         {
             ChatAccent, new Color(0.18f, 0.36f, 0.64f), new Color(0.53f, 0.35f, 0.12f),
-            new Color(0.56f, 0.21f, 0.39f), new Color(0.38f, 0.28f, 0.59f), new Color(0.65f, 0.31f, 0.15f)
+            new Color(0.56f, 0.21f, 0.39f), new Color(0.38f, 0.28f, 0.59f), new Color(0.65f, 0.31f, 0.15f),
+            new Color(0.12f, 0.52f, 0.78f), new Color(0.80f, 0.56f, 0.05f)
         };
         for (int i = 0; i < names.Length; i++)
         {
@@ -199,11 +218,19 @@ public class PhoneUI : MonoBehaviour
             ApplyRoundedSurface(tile);
             Anchor(tile.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -12f), new Vector2(86f, 86f));
-            if (appGlyphs[i] != null)
+            if (i < appGlyphs.Length && appGlyphs[i] != null)
             {
                 var glyph = Img(tile.transform, "App symbol", colors[i]);
                 glyph.sprite = appGlyphs[i];
                 Stretch(glyph.rectTransform, 13f, 13f, 13f, 13f);
+            }
+            else if (app == "Weather" || app == "Awards")
+            {
+                // these two icons show live info instead of a picture: today's temperature / achievements unlocked
+                var live = Txt(tile.transform, "", app == "Weather" ? 30f : 24f, colors[i], TextAlignmentOptions.Center, FontStyles.Bold);
+                Stretch(live.rectTransform, 4f, 4f, 4f, 4f);
+                live.textWrappingMode = TextWrappingModes.NoWrap;
+                if (app == "Weather") weatherTile = live; else awardsTile = live;
             }
             var label = icon.GetComponentInChildren<TMP_Text>();
             label.text = app;
@@ -277,6 +304,40 @@ public class PhoneUI : MonoBehaviour
         scooterText.richText = true;
     }
 
+    void BuildWeatherApp()
+    {
+        var page = AppPage("Weather");
+        weatherText = Txt(page, "", 21f, Ink, TextAlignmentOptions.TopLeft, FontStyles.Normal);
+        Stretch(weatherText.rectTransform, 22f, 150f, 22f, 16f);
+        weatherText.richText = true;
+
+        umbrellaButton = OrderButton(page, "Order an umbrella  NT$199", "umbrella", 82f);
+        raincoatButton = OrderButton(page, "Order a raincoat  NT$249", "raincoat", 16f);
+    }
+
+    GameObject OrderButton(RectTransform page, string label, string item, float y)
+    {
+        var b = Btn(page, label, Color.white, 22f, () => onOrder?.Invoke(item));
+        b.GetComponent<Image>().color = new Color(0.93f, 0.42f, 0.18f);   // online-shop orange
+        var colors = b.colors;
+        colors.highlightedColor = new Color(0.92f, 0.92f, 0.92f);
+        b.colors = colors;
+        Anchor((RectTransform)b.transform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, y), new Vector2(-44f, 56f));
+        return b.gameObject;
+    }
+
+    void BuildAwardsApp()
+    {
+        var page = AppPage("Awards");
+        awardsHeader = Txt(page, "", 22f, Ink, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+        Anchor(awardsHeader.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-40f, 64f));
+        awardsHeader.richText = true;
+        var holder = new GameObject("ListHolder", typeof(RectTransform));
+        holder.transform.SetParent(page, false);
+        Stretch((RectTransform)holder.transform, 0f, 0f, 0f, 80f);
+        awardsList = ScrollList((RectTransform)holder.transform);
+    }
+
     void BuildMap()
     {
         var page = AppPage("Map");
@@ -305,7 +366,7 @@ public class PhoneUI : MonoBehaviour
         mapPlaceName = Txt(details.transform, "", 24f, Ink, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         Stretch(mapPlaceName.rectTransform, 16f, 44f, 16f, 7f);
         mapPlaceName.textWrappingMode = TextWrappingModes.NoWrap;
-        mapPlaceName.overflowMode = TextOverflowModes.Ellipsis;
+        mapPlaceName.overflowMode = TextOverflowModes.Truncate;
         mapPlaceInfo = Txt(details.transform, "", 18f, Soft, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
         Stretch(mapPlaceInfo.rectTransform, 16f, 10f, 16f, 48f);
 
@@ -369,6 +430,7 @@ public class PhoneUI : MonoBehaviour
             FillMessages();
             ScrollMessagesTo(top: true);
         }
+        if (app == "Awards") awardsDirty = true;
         Refresh();
     }
 
@@ -401,7 +463,13 @@ public class PhoneUI : MonoBehaviour
             case "Friends": FillFriends(); break;
             case "Schedule": FillSchedule(); break;
             case "Scooter": FillScooter(); break;
+            case "Weather": FillWeather(); break;
+            case "Awards":
+                if (awardsDirty) { FillAwards(); awardsDirty = false; }
+                break;
         }
+        if (weatherTile != null) weatherTile.text = data.weatherTile;
+        if (awardsTile != null) awardsTile.text = data.awardsTile;
     }
 
     void RefreshUnreadBadge()
@@ -519,7 +587,7 @@ public class PhoneUI : MonoBehaviour
         var name = button.GetComponentInChildren<TMP_Text>();
         name.alignment = TextAlignmentOptions.MidlineLeft;
         Stretch(name.rectTransform, 79f, 56f, 128f, 13f);
-        name.overflowMode = TextOverflowModes.Ellipsis;
+        name.overflowMode = TextOverflowModes.Truncate;
         name.textWrappingMode = TextWrappingModes.NoWrap;
 
         var stamp = Txt(rect, message.time, 15f, Soft, TextAlignmentOptions.MidlineRight, FontStyles.Normal);
@@ -527,7 +595,7 @@ public class PhoneUI : MonoBehaviour
         var preview = Txt(rect, message.text, 19f, Soft, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
         Stretch(preview.rectTransform, 79f, 12f, unread > 0 ? 55f : 12f, 55f);
         preview.textWrappingMode = TextWrappingModes.NoWrap;
-        preview.overflowMode = TextOverflowModes.Ellipsis;
+        preview.overflowMode = TextOverflowModes.Truncate;
 
         if (unread == 0) return;
         var count = Img(rect, "Unread counter", ChatAccent);
@@ -613,8 +681,25 @@ public class PhoneUI : MonoBehaviour
         }
         scooterText.text = "<b>Fuel: " + Mathf.RoundToInt(data.fuel) + "%</b>\n\n" +
                            (data.riding ? "You are riding it now.\n<color=#8A90A0>Press F to get off.</color>" : "Parked: " + data.scooterWhere + "\n<color=#8A90A0>Walk up to it and press F to ride.</color>") +
-                           "\n\nHold Shift for full throttle.\n<color=#C62828>No riding on the Fountain Plaza - campus security hands out fines!</color>" +
+                           "\n\nW: gas   S: brake / reverse   A / D: steer\nShift: full throttle   Space: hard brake\n<color=#C62828>No riding on the Fountain Plaza - campus security hands out fines!</color>" +
                            (data.fuel < 20f ? "\n\n<b><color=#C62828>Low fuel! Go to the Gas Station.</color></b>" : "");
+    }
+
+    void FillWeather()
+    {
+        weatherText.text = data.weatherText;
+        umbrellaButton.SetActive(data.canOrderUmbrella);
+        raincoatButton.SetActive(data.canOrderRaincoat);
+    }
+
+    // rebuilt only when the app is opened (rebuilding every refresh would reset the scroll position)
+    void FillAwards()
+    {
+        awardsHeader.text = data.awardsHeader;
+        Clear(awardsList);
+        foreach (var line in data.achievements) Row(awardsList, line, 54f, Color.white);
+        Row(awardsList, "<b>Endings discovered</b>", 40f, new Color(0.9f, 0.92f, 0.96f));
+        foreach (var line in data.endings) Row(awardsList, line, 40f, Color.white);
     }
 
     void RebuildMap()
@@ -694,7 +779,7 @@ public class PhoneUI : MonoBehaviour
     {
         var label = Txt(mapDynamic, pin.name, 16f, Ink, TextAlignmentOptions.Center, FontStyles.Bold);
         label.textWrappingMode = TextWrappingModes.NoWrap;
-        label.overflowMode = TextOverflowModes.Ellipsis;
+        label.overflowMode = TextOverflowModes.Truncate;
         var size = new Vector2(Mathf.Clamp(label.GetPreferredValues(pin.name).x + 14f, 34f, 135f), 22f);
         float side = pin.labelSide != 0 ? pin.labelSide : pin.pos.x < 0f ? -1f : 1f;
         float sideOffset = 10f + size.x * 0.5f;

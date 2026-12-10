@@ -5,7 +5,7 @@ public class StatsModel
 {
     public const int MaxMoney = 30000;
     public const int MaxStat = 100;
-    public const int MinimumGrade = 60;
+    public const int MinimumGrade = 60;   // checked only after each midterm / final exam (see GradeCheck)
 
     public int Money = 12000;
     public int Energy = 80;
@@ -40,12 +40,19 @@ public class StatsModel
         Mood = Mathf.Clamp(Mood + e.mood, 0, MaxStat);
     }
 
-    // Returns null if still alive, otherwise the reason you failed
+    // Exams are graded on the spot: after a midterm or the final, Grade must be at least 60
+    // or the game ends early. Returns null if you passed, otherwise the reason.
+    public string GradeCheck(string examName)
+    {
+        if (Grade >= MinimumGrade) return null;
+        return examName + "結算：你的 Grade 只有 " + Grade + "，未達及格門檻 " + MinimumGrade + "，遊戲提前結束。";
+    }
+
+    // Returns null if still alive, otherwise the reason you failed (Grade is checked separately, at exams)
     public string CheckFail()
     {
         if (Money <= 0) return "You ran out of money and had to go home early.";
         if (Energy <= 0) return "You collapsed from exhaustion and ended up in the hospital.";
-        if (Grade < MinimumGrade) return "你的 Grade 降到 " + Grade + "，低於及格門檻 " + MinimumGrade + "，遊戲結束。";
         if (Mood <= 0) return "Your mood hit rock bottom and you decided to take time off.";
         return null;
     }

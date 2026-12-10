@@ -67,6 +67,9 @@ public class GameUI3D
     public GameObject phoneBadge;
     public TMP_Text phoneBadgeText;
     public TMP_Text scooterHud;
+    public TMP_Text weatherHud;
+    public GameObject achievementRoot;
+    public TMP_Text achievementText;
 
     public GameObject endingPanel;
     public TMP_Text endingTitle, endingBody, leaderboardText;
@@ -124,6 +127,28 @@ public class GameUI3D
         toastText.outlineWidth = 0.25f;
         toastText.outlineColor = new Color32(0, 0, 0, 255);
         toastText.gameObject.SetActive(false);
+
+        // "Achievement unlocked!" popup (top middle)
+        var ach = Panel(root, "Achievement", new Color(0.1f, 0.11f, 0.15f, 0.92f));
+        var art = ach.rectTransform;
+        art.anchorMin = art.anchorMax = new Vector2(1f, 1f);     // top right: never covers the ending title
+        art.pivot = new Vector2(1f, 1f);
+        art.sizeDelta = new Vector2(560f, 136f);
+        art.anchoredPosition = new Vector2(-24f, -80f);
+        ach.raycastTarget = false;
+        var stripe = Panel(ach.transform, "Stripe", new Color(1f, 0.78f, 0.2f));
+        var sr = stripe.rectTransform;
+        sr.anchorMin = new Vector2(0f, 0f);
+        sr.anchorMax = new Vector2(0f, 1f);
+        sr.pivot = new Vector2(0f, 0.5f);
+        sr.sizeDelta = new Vector2(12f, 0f);
+        sr.anchoredPosition = Vector2.zero;
+        stripe.raycastTarget = false;
+        achievementText = Text(ach.transform, "Text", "", 30f, Color.white, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
+        Stretch(achievementText.rectTransform, 34f, 10f);
+        achievementText.richText = true;
+        achievementRoot = ach.gameObject;
+        achievementRoot.SetActive(false);
     }
 
     // ------------------------------------------------------------------ HUD
@@ -198,7 +223,7 @@ public class GameUI3D
         promptText = Text(prompt.transform, "Text", "", 27f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
         Stretch(promptText.rectTransform, 16f, 6f);
         promptText.textWrappingMode = TextWrappingModes.NoWrap;
-        promptText.overflowMode = TextOverflowModes.Ellipsis;
+        promptText.overflowMode = TextOverflowModes.Truncate;
         promptText.richText = true;
         promptRoot.SetActive(false);
 
@@ -212,12 +237,12 @@ public class GameUI3D
 
         // controls hint (bottom left)
         var help = Text(hudRoot.transform, "Controls",
-            "WASD: move    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: scooter    Tab: phone",
-            22f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.BottomLeft, FontStyles.Normal);
+            "WASD: move (scooter: W gas, S brake, A/D steer)    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: scooter    Tab: phone",
+            21f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.BottomLeft, FontStyles.Normal);
         var hrt = help.rectTransform;
         hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0f);
         hrt.pivot = new Vector2(0f, 0f);
-        hrt.sizeDelta = new Vector2(1200f, 40f);
+        hrt.sizeDelta = new Vector2(1420f, 40f);
         hrt.anchoredPosition = new Vector2(30f, 24f);
         help.outlineWidth = 0.2f;
         help.outlineColor = new Color32(0, 0, 0, 255);
@@ -253,6 +278,17 @@ public class GameUI3D
         scooterHud.outlineWidth = 0.25f;
         scooterHud.outlineColor = new Color32(0, 0, 0, 255);
         scooterHud.richText = true;
+
+        // today's weather (top left, under the objective box)
+        weatherHud = Text(hudRoot.transform, "WeatherHud", "", 26f, Color.white, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+        var wrt = weatherHud.rectTransform;
+        wrt.anchorMin = wrt.anchorMax = new Vector2(0f, 1f);
+        wrt.pivot = new Vector2(0f, 1f);
+        wrt.sizeDelta = new Vector2(760f, 40f);
+        wrt.anchoredPosition = new Vector2(34f, -262f);
+        weatherHud.outlineWidth = 0.25f;
+        weatherHud.outlineColor = new Color32(0, 0, 0, 255);
+        weatherHud.richText = true;
 
         hudRoot.SetActive(false);
     }
@@ -495,17 +531,18 @@ public class GameUI3D
         var panel = Panel(overlay.transform, "Panel", Cream);
         var rt = panel.rectTransform;
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(1300f, 920f);
-        VLayout(panel.gameObject, 36, 12f);
+        rt.sizeDelta = new Vector2(1400f, 990f);
+        VLayout(panel.gameObject, 32, 10f);
 
-        endingTitle = Text(panel.transform, "Title", "", 56f, Dark, TextAlignmentOptions.Center, FontStyles.Bold);
-        Height(endingTitle.gameObject, 90f);
-        endingBody = Text(panel.transform, "Body", "", 32f, Dark, TextAlignmentOptions.Center, FontStyles.Normal);
+        endingTitle = Text(panel.transform, "Title", "", 52f, Dark, TextAlignmentOptions.Center, FontStyles.Bold);
+        endingTitle.richText = true;
+        Height(endingTitle.gameObject, 120f);
+        endingBody = Text(panel.transform, "Body", "", 27f, Dark, TextAlignmentOptions.Center, FontStyles.Normal);
         endingBody.richText = true;
-        Height(endingBody.gameObject, 270f);
-        leaderboardText = Text(panel.transform, "Leaderboard", "", 28f, Dark, TextAlignmentOptions.Center, FontStyles.Normal);
+        Height(endingBody.gameObject, 470f);
+        leaderboardText = Text(panel.transform, "Leaderboard", "", 23f, Dark, TextAlignmentOptions.Center, FontStyles.Normal);
         leaderboardText.richText = true;
-        Height(leaderboardText.gameObject, 320f);
+        Height(leaderboardText.gameObject, 190f);
 
         var row = new GameObject("ButtonRow", typeof(RectTransform));
         row.transform.SetParent(panel.transform, false);
@@ -515,7 +552,7 @@ public class GameUI3D
         h.childControlHeight = true;
         h.childForceExpandWidth = false;
         h.childForceExpandHeight = true;
-        Height(row, 110f);
+        Height(row, 100f);
 
         restartButton = Object.Instantiate(buttonTemplate, row.transform);
         restartButton.name = "RestartButton";

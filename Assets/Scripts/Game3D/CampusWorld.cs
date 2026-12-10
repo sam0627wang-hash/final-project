@@ -1720,7 +1720,9 @@ public partial class CampusWorld
         velocity.enabled = true;
         velocity.space = ParticleSystemSimulationSpace.World;
         velocity.x = new ParticleSystem.MinMaxCurve(launch.x - 0.17f, launch.x + 0.17f);
-        velocity.y = launch.y;
+        // All three axes must use the same curve mode (TwoConstants), otherwise Unity logs
+        // "Particle Velocity curves must all be in the same mode" every frame.
+        velocity.y = new ParticleSystem.MinMaxCurve(launch.y, launch.y);
         velocity.z = new ParticleSystem.MinMaxCurve(launch.z - 0.17f, launch.z + 0.17f);
 
         var renderer = emitter.GetComponent<ParticleSystemRenderer>();

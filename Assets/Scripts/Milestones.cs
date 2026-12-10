@@ -54,7 +54,8 @@ public static class Milestones
         {
             var kind = Today(date, total);
             if (kind != Kind.None)
-                return Name(kind) + (date == day ? " · 今天" : " · " + (date - day) + " 天後");
+                return Name(kind) + (date == day ? " · 今天" : " · " + (date - day) + " 天後") +
+                       (kind == Kind.Tuition ? "" : "（需 Grade " + StatsModel.MinimumGrade + "）");
         }
         return "";
     }
@@ -83,7 +84,8 @@ public static class Milestones
         {
             id = isFinal ? "final_exam" : "midterm_" + kind.ToString().ToLowerInvariant(),
             title = Name(kind),
-            text = scope + "\n選擇考前準備方式。Grade 低於 " + StatsModel.MinimumGrade + " 時，遊戲就會結束。",
+            text = scope + "\n選擇考前準備方式。考完會結算成績：Grade 未達 " + StatsModel.MinimumGrade +
+                   " 分，遊戲就會提前結束。\n目前 Grade：" + s.Grade,
             choices = choices.ToArray()
         };
     }

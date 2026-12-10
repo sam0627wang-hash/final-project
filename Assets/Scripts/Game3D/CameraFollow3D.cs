@@ -15,6 +15,7 @@ public class CameraFollow3D : MonoBehaviour
     public bool autoFollow = true;     // swing round behind the player while they walk
     Vector3 lastTargetPos;
     float manualTimer;                 // pause auto-follow for a moment after the player turns the camera
+    PlayerController3D player;
     public float lookHeight = 1.5f;
     public float smooth = 10f;
     public bool allowInput = true;
@@ -40,7 +41,7 @@ public class CameraFollow3D : MonoBehaviour
                 Vector2 d = mouse.delta.ReadValue();
                 yaw += d.x * 0.2f;
                 pitch = Mathf.Clamp(pitch - d.y * 0.2f, 8f, 75f);
-                manualTimer = 2f;
+                manualTimer = 1.2f;
             }
 
             float scroll = mouse.scroll.ReadValue().y;
@@ -53,7 +54,16 @@ public class CameraFollow3D : MonoBehaviour
         moved.y = 0f;
         lastTargetPos = target.position;
         manualTimer -= Time.deltaTime;
-        if (autoFollow && manualTimer <= 0f && Time.deltaTime > 0f && moved.magnitude / Time.deltaTime > 1.5f
+        if (player == null) player = target.GetComponent<PlayerController3D>();
+        bool onScooter = player != null && player.riding;
+        if (onScooter)
+        {
+            // on the scooter the camera stays firmly behind it (also while reversing),
+            // so A / D always turns the way you expect
+            if (autoFollow && manualTimer <= 0f)
+                yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, 1f - Mathf.Exp(-4f * Time.deltaTime));
+        }
+        else if (autoFollow && manualTimer <= 0f && Time.deltaTime > 0f && moved.magnitude / Time.deltaTime > 1.5f
             && Mathf.Abs(Mathf.DeltaAngle(yaw, target.eulerAngles.y)) < 100f)   // not when walking towards the camera
             yaw = Mathf.LerpAngle(yaw, target.eulerAngles.y, 1f - Mathf.Exp(-1.2f * Time.deltaTime));
 
