@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // What the player looks like, and the code that builds the 3D figure from it.
@@ -5,6 +6,7 @@ using UnityEngine;
 [System.Serializable]
 public class PlayerAppearance
 {
+    public int model;
     public int skin = 1;
     public int hairStyle = 0;
     public int hairColor = 1;
@@ -22,7 +24,8 @@ public class PlayerAppearance
         new Color(0.75f, 0.54f, 0.38f), new Color(0.56f, 0.38f, 0.26f), new Color(0.38f, 0.25f, 0.17f)
     };
 
-    public static readonly string[] HairStyleNames = { "Short", "Long", "Ponytail", "Bun", "Spiky", "Afro", "Bald" };
+    public static readonly string[] ModelNames = { "Male", "Female" };
+    public static readonly string[] HairStyleNames = { "Short", "Long", "Ponytail", "Bun", "Spiky", "Afro", "Bald", "Buzz Cut" };
 
     public static readonly string[] HairColorNames = { "Black", "Dark Brown", "Brown", "Blonde", "Red", "Gray", "Pink", "Blue" };
     public static readonly Color[] HairColors =
@@ -31,12 +34,13 @@ public class PlayerAppearance
         new Color(0.66f, 0.22f, 0.12f), new Color(0.72f, 0.72f, 0.74f), new Color(0.96f, 0.56f, 0.76f), new Color(0.30f, 0.45f, 0.90f)
     };
 
-    public static readonly string[] ShirtNames = { "Blue", "Green", "Orange", "Red", "Purple", "Yellow", "White", "Black", "Pink", "Teal" };
+    const int WhiteTankTop = 10;
+    public static readonly string[] ShirtNames = { "Blue", "Green", "Orange", "Red", "Purple", "Yellow", "White", "Black", "Pink", "Teal", "White Tank Top" };
     public static readonly Color[] ShirtColors =
     {
         new Color(0.25f, 0.50f, 0.95f), new Color(0.30f, 0.75f, 0.40f), new Color(0.95f, 0.55f, 0.20f), new Color(0.88f, 0.22f, 0.22f),
         new Color(0.55f, 0.32f, 0.80f), new Color(0.98f, 0.85f, 0.25f), new Color(0.95f, 0.95f, 0.93f), new Color(0.15f, 0.15f, 0.17f),
-        new Color(0.97f, 0.60f, 0.72f), new Color(0.15f, 0.65f, 0.65f)
+        new Color(0.97f, 0.60f, 0.72f), new Color(0.15f, 0.65f, 0.65f), new Color(0.95f, 0.95f, 0.93f)
     };
 
     public static readonly string[] PantsNames = { "Jeans", "Black", "Khaki", "Gray", "Navy", "Brown" };
@@ -62,6 +66,7 @@ public class PlayerAppearance
     }
 
     public Color ShirtColor { get { return ShirtColors[Mathf.Clamp(shirt, 0, ShirtColors.Length - 1)]; } }
+    internal bool IsSleeveless => shirt == WhiteTankTop;
 
     public PlayerAppearance() { }
 
@@ -88,6 +93,7 @@ public class PlayerAppearance
 
     public void Randomize()
     {
+        model = Random.Range(0, ModelNames.Length);
         skin = Random.Range(0, SkinColors.Length);
         hairStyle = Random.Range(0, HairStyleNames.Length);
         hairColor = Random.Range(0, HairColors.Length);
@@ -116,14 +122,18 @@ public class PlayerAppearance
         float w = BodyWidth[Mathf.Clamp(a.body, 0, BodyWidth.Length - 1)];
         float h = BodyHeight[Mathf.Clamp(a.body, 0, BodyHeight.Length - 1)];
         float d = BodyDepth[Mathf.Clamp(a.body, 0, BodyDepth.Length - 1)];
-        root.localScale = new Vector3(1f, h, 1f);
+        if (CampusAvatarRig.TryBuild(root, a, backpack, w, h, d)) return;
+        root.localScale = new Vector3(0.94f, h * 0.92f, 0.95f);
 
         Color skin = SkinColors[Mathf.Clamp(a.skin, 0, SkinColors.Length - 1)];
         Color hair = HairColors[Mathf.Clamp(a.hairColor, 0, HairColors.Length - 1)];
         Color shirt = Color.Lerp(a.ShirtColor, new Color(0.43f, 0.43f, 0.41f), 0.13f);
         Color pants = PantsColors[Mathf.Clamp(a.pants, 0, PantsColors.Length - 1)];
-        Color shoes = new Color(0.16f, 0.14f, 0.13f);
         Color dark = new Color(0.08f, 0.08f, 0.1f);
+        bool tank = a.IsSleeveless;
+        Material shirtFabric = Fabric(shirt, denim: false);
+        Material pantsFabric = Fabric(pants, denim: a.pants == 0);
+        var bodyScale = new Vector3(w, 1f, d);
 
         // Keep the hip and shoulder handles used by the walk and scooter animation.
         float legX = 0.116f * Mathf.Lerp(1f, w, 0.65f);
@@ -131,99 +141,105 @@ public class PlayerAppearance
         foreach (float side in new[] { -1f, 1f })
         {
             var hip = Pivot(root, side < 0 ? "HipL" : "HipR", new Vector3(side * legX, 0.9f, 0f));
-            WearMesh(hip, AvatarMeshes.Trousers, pants, legScale);
-            WearMesh(hip, AvatarMeshes.Shoe, shoes, Vector3.one);
-            WearMesh(hip, AvatarMeshes.Sole, new Color(0.57f, 0.55f, 0.49f), Vector3.one);
-            for (int lace = 0; lace < 3; lace++)
-                P(PrimitiveType.Sphere, hip, new Vector3(0f, -0.788f - lace * 0.01f, 0.078f + lace * 0.021f),
-                    new Vector3(0.086f, 0.011f, 0.014f), new Color(0.51f, 0.49f, 0.45f));
+            WearMesh(hip, AvatarMeshes.Trousers, pantsFabric, legScale);
+            BuildWalkingShoe(hip);
         }
 
-        // torso, with a belt line
-        WearMesh(root, AvatarMeshes.Torso, shirt, new Vector3(w, 1f, d));
-        P(PrimitiveType.Cylinder, root, new Vector3(0f, 0.884f, 0f), new Vector3(0.425f * w, 0.022f, 0.252f * d), pants);
-        Color fabricTrim = Color.Lerp(shirt, dark, 0.27f);
-        P(PrimitiveType.Cylinder, root, new Vector3(0f, 1.585f, 0.012f), new Vector3(0.23f, 0.035f, 0.21f), fabricTrim);
-        P(PrimitiveType.Cube, root, new Vector3(0.13f * w, 1.34f, 0.172f * d),
-            new Vector3(0.092f, 0.10f, 0.015f), Color.Lerp(shirt, dark, 0.11f));
-        P(PrimitiveType.Cube, root, new Vector3(0.13f * w, 1.386f, 0.181f * d),
-            new Vector3(0.098f, 0.011f, 0.012f), fabricTrim);
+        WearMesh(root, AvatarMeshes.Waist, pantsFabric, bodyScale);
+        WearMesh(root, AvatarMeshes.Neck, skin, bodyScale);
+        Color fabricTrim = Color.Lerp(shirt, dark, 0.18f);
+        if (tank)
+        {
+            WearMesh(root, AvatarMeshes.Tank, shirtFabric, bodyScale);
+            P(PrimitiveType.Cube, root, new Vector3(0f, 0.911f, 0.125f * d), new Vector3(0.052f, 0.026f, 0.015f),
+                new Color32(124, 119, 106, 255));
+        }
+        else
+        {
+            WearMesh(root, AvatarMeshes.Torso, shirtFabric, bodyScale);
+            P(PrimitiveType.Cylinder, root, new Vector3(0f, 1.585f, 0.012f),
+                new Vector3(0.224f, 0.020f, 0.187f), fabricTrim);
+        }
 
         // arms and hands, hanging from shoulder pivots
-        float armX = 0.25f * w + 0.055f;
+        float armX = (tank ? 0.206f : 0.220f) * w + 0.028f;
+        float armWidth = Mathf.Lerp(1f, w, 0.58f);
+        var armScale = new Vector3(armWidth, 1f, armWidth);
         foreach (float side in new[] { -1f, 1f })
         {
             var shoulder = Pivot(root, side < 0 ? "ShoulderL" : "ShoulderR", new Vector3(side * armX, 1.51f, 0f));
             var arm = Pivot(shoulder, "Relaxed arm", Vector3.zero);
-            arm.localRotation = Quaternion.Euler(0f, 0f, side * 5f);
-            WearMesh(arm, AvatarMeshes.Sleeve, shirt, Vector3.one);
-            WearMesh(arm, AvatarMeshes.Arm, skin, Vector3.one);
-            P(PrimitiveType.Cylinder, arm, new Vector3(0f, -0.285f, 0f), new Vector3(0.151f, 0.012f, 0.147f), fabricTrim);
-            P(PrimitiveType.Sphere, arm, new Vector3(0f, -0.649f, 0.020f), new Vector3(0.081f, 0.128f, 0.058f), skin);
-            P(PrimitiveType.Sphere, arm, new Vector3(-side * 0.035f, -0.648f, 0.036f), new Vector3(0.036f, 0.067f, 0.031f),
-                Color.Lerp(skin, dark, 0.04f));
+            arm.localRotation = Quaternion.Euler(-3f, 0f, side * 5f);
+            if (!tank) WearMesh(arm, AvatarMeshes.Sleeve, shirtFabric, armScale);
+            WearMesh(arm, AvatarMeshes.Arm, skin, armScale);
+            WearMesh(arm, AvatarMeshes.Hand, skin, armScale);
+            var thumb = P(PrimitiveType.Sphere, arm, new Vector3(-side * 0.028f * armWidth, -0.644f, 0.040f),
+                new Vector3(0.027f, 0.055f, 0.032f), skin);
+            thumb.transform.localRotation = Quaternion.Euler(19f, 0f, -side * 11f);
         }
 
         // neck, head and face
-        P(PrimitiveType.Capsule, root, new Vector3(0f, 1.645f, -0.009f), new Vector3(0.139f, 0.091f, 0.133f), skin);
-        var head = Pivot(root, "Head", new Vector3(0f, 1.819f, 0.005f));
-        head.localScale = new Vector3(0.66f, 0.67f, 0.74f);
+        var head = Pivot(root, "Head", new Vector3(0f, 1.804f, 0.005f));
+        head.localScale = new Vector3(0.51f, 0.64f, 0.64f);
         // Keep the existing hair and accessory coordinates relative to avatar height.
         var headParts = Pivot(head, "Head parts", new Vector3(0f, -1.88f, 0f));
+        BuildFace(headParts, skin, hair, dark);
+        BuildHair(headParts, a.hairStyle, hair);
+        if (backpack) BuildBackpack(root, w, d, dark);
+        BuildAccessory(headParts, a.accessory, shirt, dark);
+    }
+
+    static void BuildFace(Transform headParts, Color skin, Color hair, Color dark)
+    {
         WearMesh(headParts, AvatarMeshes.Head, skin, Vector3.one);
         Color lips = Color.Lerp(skin, new Color(0.39f, 0.18f, 0.17f), 0.54f);
         Color eyelids = Color.Lerp(skin, dark, 0.28f);
         foreach (float side in new[] { -1f, 1f })
         {
-            var eye = Pivot(headParts, "Eye", new Vector3(side * 0.077f, 1.912f, 0.177f));
+            var eye = Pivot(headParts, "Eye", new Vector3(side * 0.079f, 1.913f, 0.164f));
             eye.localRotation = Quaternion.Euler(0f, side * 12f, side * 5f);
-            P(PrimitiveType.Sphere, eye, Vector3.zero, new Vector3(0.069f, 0.034f, 0.028f), eyelids);
-            P(PrimitiveType.Sphere, eye, new Vector3(0f, -0.001f, 0.007f), new Vector3(0.061f, 0.025f, 0.022f),
-                new Color(0.83f, 0.80f, 0.75f));
-            P(PrimitiveType.Sphere, eye, new Vector3(0f, 0.001f, 0.018f), new Vector3(0.026f, 0.025f, 0.009f),
+            P(PrimitiveType.Sphere, eye, Vector3.zero, new Vector3(0.070f, 0.028f, 0.035f), eyelids);
+            P(PrimitiveType.Sphere, eye, new Vector3(0f, -0.001f, 0.012f), new Vector3(0.061f, 0.019f, 0.019f),
+                new Color(0.77f, 0.73f, 0.69f));
+            P(PrimitiveType.Sphere, eye, new Vector3(0f, 0.001f, 0.022f), new Vector3(0.025f, 0.022f, 0.009f),
                 Color.Lerp(dark, hair, 0.36f));
-            P(PrimitiveType.Sphere, eye, new Vector3(0f, 0f, 0.022f), new Vector3(0.013f, 0.015f, 0.006f), dark);
-            P(PrimitiveType.Sphere, eye, new Vector3(-0.004f, 0.006f, 0.025f), new Vector3(0.006f, 0.006f, 0.004f),
+            P(PrimitiveType.Sphere, eye, new Vector3(0f, 0f, 0.026f), new Vector3(0.011f, 0.014f, 0.006f), dark);
+            P(PrimitiveType.Sphere, eye, new Vector3(-0.004f, 0.005f, 0.029f), new Vector3(0.005f, 0.005f, 0.004f),
                 new Color(0.92f, 0.9f, 0.84f));
-            var brow = P(PrimitiveType.Sphere, headParts, new Vector3(side * 0.076f, 1.950f, 0.179f),
-                new Vector3(0.080f, 0.015f, 0.021f), Color.Lerp(hair, dark, 0.29f));
+            var brow = P(PrimitiveType.Sphere, headParts, new Vector3(side * 0.081f, 1.948f, 0.188f),
+                new Vector3(0.081f, 0.012f, 0.023f), Color.Lerp(hair, dark, 0.24f));
             brow.transform.localRotation = Quaternion.Euler(0f, side * 15f, -side * 8f);
             P(PrimitiveType.Sphere, headParts, new Vector3(side * 0.196f, 1.869f, -0.017f), new Vector3(0.055f, 0.099f, 0.062f), skin);
             P(PrimitiveType.Sphere, headParts, new Vector3(side * 0.214f, 1.872f, -0.002f), new Vector3(0.022f, 0.061f, 0.033f),
                 Color.Lerp(skin, lips, 0.42f));
+            var nostril = P(PrimitiveType.Sphere, headParts, new Vector3(side * 0.022f, 1.820f, 0.216f),
+                new Vector3(0.021f, 0.009f, 0.014f), Color.Lerp(skin, dark, 0.56f));
+            nostril.transform.localRotation = Quaternion.Euler(-15f, 0f, side * 8f);
         }
-        var nose = P(PrimitiveType.Sphere, headParts, new Vector3(0f, 1.869f, 0.205f), new Vector3(0.050f, 0.099f, 0.054f), skin);
-        nose.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
-        P(PrimitiveType.Sphere, headParts, new Vector3(0f, 1.833f, 0.221f), new Vector3(0.062f, 0.038f, 0.060f), skin);
-        P(PrimitiveType.Sphere, headParts, new Vector3(0f, 1.788f, 0.177f), new Vector3(0.091f, 0.017f, 0.027f), lips);
-        P(PrimitiveType.Sphere, headParts, new Vector3(0f, 1.788f, 0.191f), new Vector3(0.074f, 0.0045f, 0.005f), Color.Lerp(lips, dark, 0.31f));
+        P(PrimitiveType.Sphere, headParts, new Vector3(0f, 1.791f, 0.183f), new Vector3(0.102f, 0.014f, 0.031f), lips);
+        P(PrimitiveType.Sphere, headParts, new Vector3(0f, 1.782f, 0.181f), new Vector3(0.084f, 0.012f, 0.027f),
+            Color.Lerp(lips, skin, 0.29f));
+        P(PrimitiveType.Sphere, headParts, new Vector3(0f, 1.788f, 0.196f), new Vector3(0.092f, 0.0035f, 0.009f),
+            Color.Lerp(lips, dark, 0.31f));
+    }
 
-        BuildHair(headParts, a.hairStyle, hair);
-
-        if (backpack)
+    internal static void BuildBackpack(Transform root, float width, float depth, Color dark)
+    {
+        Color pack = new Color32(43, 49, 56, 255);
+        Color piping = Color.Lerp(pack, Color.gray, 0.34f);
+        var bag = Pivot(root, "Backpack", new Vector3(0f, 1.07f, -0.132f * depth));
+        bag.localScale = new Vector3(Mathf.Lerp(1f, width, 0.56f), 1f, 1f);
+        WearMesh(bag, AvatarMeshes.Backpack, Fabric(pack, denim: false), Vector3.one);
+        WearMesh(bag, AvatarMeshes.BackpackPocket, Fabric(Color.Lerp(pack, Color.gray, 0.14f), denim: false), Vector3.one);
+        P(PrimitiveType.Cube, bag, new Vector3(0f, 0.182f, -0.227f), new Vector3(0.243f, 0.008f, 0.009f), piping);
+        P(PrimitiveType.Cube, bag, new Vector3(0.088f, 0.168f, -0.232f), new Vector3(0.010f, 0.024f, 0.009f), dark);
+        foreach (float side in new[] { -1f, 1f })
         {
-            Color pack = new Color(0.21f, 0.25f, 0.29f);
-            P(PrimitiveType.Capsule, root, new Vector3(0f, 1.23f, -0.2f * d - 0.06f),
-                new Vector3(0.45f * Mathf.Lerp(1f, w, 0.5f), 0.26f, 0.23f), pack);
-            P(PrimitiveType.Cube, root, new Vector3(0f, 1.13f, -0.2f * d - 0.154f),
-                new Vector3(0.29f, 0.18f, 0.058f), Color.Lerp(pack, Color.gray, 0.28f));
-            P(PrimitiveType.Cube, root, new Vector3(0f, 1.20f, -0.2f * d - 0.187f),
-                new Vector3(0.23f, 0.012f, 0.012f), dark);
-            Color webbing = Color.Lerp(pack, Color.gray, 0.38f);
-            P(PrimitiveType.Cube, root, new Vector3(0.077f, 1.182f, -0.2f * d - 0.195f),
-                new Vector3(0.013f, 0.032f, 0.012f), webbing);
-            foreach (float side in new[] { -1f, 1f })
-            {
-                var strap = P(PrimitiveType.Capsule, root, new Vector3(side * 0.16f * w, 1.4f, 0.161f * d),
-                    new Vector3(0.052f, 0.177f, 0.044f), pack);
-                strap.transform.localRotation = Quaternion.Euler(-9f, 0f, side * 13f);
-                var buckle = P(PrimitiveType.Cube, root, new Vector3(side * 0.176f * w, 1.31f, 0.185f * d),
-                    new Vector3(0.054f, 0.03f, 0.021f), webbing);
-                buckle.transform.localRotation = strap.transform.localRotation;
-            }
+            var strap = Pivot(root, "Backpack strap", new Vector3(side * 0.143f * width, 0f, 0f));
+            WearMesh(strap, AvatarMeshes.BackpackStrap, pack, new Vector3(1f, 1f, depth));
+            P(PrimitiveType.Cube, strap, new Vector3(0f, 1.337f, 0.171f * depth),
+                new Vector3(0.045f, 0.031f, 0.017f), piping);
         }
-
-        BuildAccessory(headParts, a.accessory, shirt, dark);
     }
 
     readonly struct BodyRing
@@ -243,14 +259,50 @@ public class PlayerAppearance
     {
         // Play Mode can destroy native meshes while these static references survive.
         static Mesh torso;
-        public static Mesh Torso => torso != null ? torso : torso = Shape("Tailored shirt",
-            new BodyRing(0.86f, 0.214f, 0.135f, 0.123f),
-            new BodyRing(0.93f, 0.229f, 0.147f, 0.131f),
-            new BodyRing(1.10f, 0.212f, 0.149f, 0.128f),
-            new BodyRing(1.29f, 0.245f, 0.170f, 0.140f),
-            new BodyRing(1.46f, 0.263f, 0.153f, 0.138f),
-            new BodyRing(1.535f, 0.255f, 0.116f, 0.122f),
-            new BodyRing(1.595f, 0.117f, 0.081f, 0.095f));
+        public static Mesh Torso => torso != null ? torso : torso = BuildShirt(false);
+
+        static Mesh tank;
+        public static Mesh Tank => tank != null ? tank : tank = BuildShirt(true);
+
+        static Mesh BuildShirt(bool sleeveless)
+        {
+            return Shape(sleeveless ? "Scoop neck tank top" : "Cotton shirt", 40, sleeveless ? TankOpening : null,
+                new BodyRing(sleeveless ? 0.924f : 0.874f, 0.199f, 0.132f, 0.116f),
+                new BodyRing(0.955f, 0.205f, 0.138f, 0.122f),
+                new BodyRing(1.07f, 0.188f, 0.120f, 0.118f),
+                new BodyRing(1.17f, 0.189f, 0.123f, 0.126f),
+                new BodyRing(1.30f, 0.215f, 0.151f, 0.133f),
+                new BodyRing(1.43f, 0.235f, 0.154f, 0.139f),
+                new BodyRing(1.50f, 0.233f, 0.132f, 0.130f),
+                new BodyRing(1.553f, 0.205f, 0.105f, 0.117f),
+                new BodyRing(1.598f, 0.105f, 0.078f, 0.090f));
+        }
+
+        static Vector3 TankOpening(Vector3 point)
+        {
+            float neck = Mathf.Clamp01(1f - (point.x / 0.15f) * (point.x / 0.15f));
+            float front = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(point.z / 0.085f));
+            float upper = Mathf.InverseLerp(1.42f, 1.598f, point.y);
+            point.y -= front * neck * upper * 0.075f;
+            return point;
+        }
+
+        static Mesh neck;
+        public static Mesh Neck => neck != null ? neck : neck = Shape("Neck and collarbone",
+            new BodyRing(1.44f, 0.207f, 0.136f, 0.122f),
+            new BodyRing(1.523f, 0.180f, 0.109f, 0.107f),
+            new BodyRing(1.558f, 0.132f, 0.093f, 0.090f, -0.003f),
+            new BodyRing(1.595f, 0.083f, 0.064f, 0.073f, -0.005f),
+            new BodyRing(1.636f, 0.060f, 0.057f, 0.061f, -0.005f),
+            new BodyRing(1.672f, 0.056f, 0.052f, 0.057f, -0.007f),
+            new BodyRing(1.707f, 0.067f, 0.052f, 0.063f, -0.009f));
+
+        static Mesh waist;
+        public static Mesh Waist => waist != null ? waist : waist = Shape("Trouser waistband",
+            new BodyRing(0.828f, 0.188f, 0.105f, 0.102f),
+            new BodyRing(0.881f, 0.205f, 0.120f, 0.119f),
+            new BodyRing(0.923f, 0.194f, 0.123f, 0.116f),
+            new BodyRing(0.938f, 0.188f, 0.115f, 0.110f));
 
         static Mesh trousers;
         public static Mesh Trousers => trousers != null ? trousers : trousers = Shape("Tapered trouser leg",
@@ -265,20 +317,33 @@ public class PlayerAppearance
 
         static Mesh sleeve;
         public static Mesh Sleeve => sleeve != null ? sleeve : sleeve = Shape("Short sleeve",
-            new BodyRing(-0.29f, 0.074f, 0.070f, 0.071f),
-            new BodyRing(-0.265f, 0.078f, 0.076f, 0.076f),
-            new BodyRing(-0.16f, 0.084f, 0.079f, 0.080f),
-            new BodyRing(-0.057f, 0.094f, 0.091f, 0.085f),
-            new BodyRing(0.029f, 0.073f, 0.074f, 0.069f));
+            new BodyRing(-0.258f, 0.070f, 0.067f, 0.066f),
+            new BodyRing(-0.247f, 0.073f, 0.071f, 0.071f),
+            new BodyRing(-0.16f, 0.078f, 0.076f, 0.077f),
+            new BodyRing(-0.06f, 0.084f, 0.083f, 0.080f),
+            new BodyRing(0.016f, 0.062f, 0.060f, 0.065f),
+            new BodyRing(0.044f, 0.033f, 0.036f, 0.034f));
 
         static Mesh arm;
-        public static Mesh Arm => arm != null ? arm : arm = Shape("Elbow and forearm",
-            new BodyRing(-0.61f, 0.038f, 0.035f, 0.032f, 0.017f),
-            new BodyRing(-0.515f, 0.047f, 0.045f, 0.045f, 0.012f),
-            new BodyRing(-0.421f, 0.057f, 0.055f, 0.053f, 0.004f),
-            new BodyRing(-0.354f, 0.052f, 0.052f, 0.055f, -0.002f),
-            new BodyRing(-0.256f, 0.063f, 0.061f, 0.063f),
-            new BodyRing(-0.19f, 0.067f, 0.065f, 0.065f));
+        public static Mesh Arm => arm != null ? arm : arm = Shape("Shoulder, upper arm and forearm",
+            new BodyRing(-0.613f, 0.030f, 0.031f, 0.027f, 0.021f),
+            new BodyRing(-0.547f, 0.034f, 0.036f, 0.032f, 0.017f),
+            new BodyRing(-0.453f, 0.047f, 0.047f, 0.042f, 0.009f),
+            new BodyRing(-0.389f, 0.050f, 0.047f, 0.048f, 0.003f),
+            new BodyRing(-0.342f, 0.046f, 0.042f, 0.049f, -0.005f),
+            new BodyRing(-0.251f, 0.055f, 0.057f, 0.057f),
+            new BodyRing(-0.159f, 0.062f, 0.065f, 0.059f),
+            new BodyRing(-0.074f, 0.071f, 0.074f, 0.069f),
+            new BodyRing(0.002f, 0.055f, 0.058f, 0.058f),
+            new BodyRing(0.032f, 0.024f, 0.032f, 0.030f));
+
+        static Mesh hand;
+        public static Mesh Hand => hand != null ? hand : hand = Shape("Palm and curled fingers",
+            new BodyRing(-0.707f, 0.018f, 0.015f, 0.016f, 0.039f),
+            new BodyRing(-0.687f, 0.029f, 0.023f, 0.021f, 0.027f),
+            new BodyRing(-0.654f, 0.035f, 0.023f, 0.026f, 0.025f),
+            new BodyRing(-0.625f, 0.035f, 0.026f, 0.027f, 0.021f),
+            new BodyRing(-0.598f, 0.030f, 0.029f, 0.027f, 0.021f));
 
         static Mesh shoe;
         public static Mesh Shoe => shoe != null ? shoe : shoe = Shape("Walking shoe",
@@ -295,30 +360,92 @@ public class PlayerAppearance
             new BodyRing(-0.878f, 0.087f, 0.171f, 0.106f, 0.022f));
 
         static Mesh head;
-        public static Mesh Head => head != null ? head : head = Shape("Sculpted face",
+        public static Mesh Head => head != null ? head : head = Shape("Sculpted face", 64, SculptFace,
             new BodyRing(1.665f, 0.065f, 0.091f, 0.070f, 0.023f),
             new BodyRing(1.698f, 0.105f, 0.126f, 0.107f, 0.019f),
             new BodyRing(1.746f, 0.144f, 0.154f, 0.140f, 0.008f),
-            new BodyRing(1.790f, 0.168f, 0.176f, 0.167f, 0.004f),
+            new BodyRing(1.771f, 0.158f, 0.168f, 0.159f, 0.006f),
+            new BodyRing(1.788f, 0.167f, 0.178f, 0.167f, 0.004f),
+            new BodyRing(1.807f, 0.182f, 0.182f, 0.176f, 0.004f),
+            new BodyRing(1.821f, 0.188f, 0.185f, 0.181f),
             new BodyRing(1.837f, 0.195f, 0.191f, 0.187f),
+            new BodyRing(1.851f, 0.202f, 0.193f, 0.191f),
+            new BodyRing(1.868f, 0.204f, 0.192f, 0.193f),
             new BodyRing(1.881f, 0.204f, 0.194f, 0.193f),
+            new BodyRing(1.899f, 0.200f, 0.192f, 0.196f, -0.002f),
             new BodyRing(1.916f, 0.198f, 0.190f, 0.196f, -0.004f),
+            new BodyRing(1.935f, 0.198f, 0.191f, 0.195f, -0.004f),
             new BodyRing(1.959f, 0.200f, 0.194f, 0.192f, -0.004f),
             new BodyRing(2.006f, 0.186f, 0.178f, 0.178f, -0.009f),
             new BodyRing(2.054f, 0.146f, 0.137f, 0.139f, -0.011f),
             new BodyRing(2.091f, 0.083f, 0.078f, 0.078f, -0.014f),
             new BodyRing(2.104f, 0.027f, 0.025f, 0.026f, -0.014f));
 
+        static Vector3 SculptFace(Vector3 point)
+        {
+            float x = Mathf.Abs(point.x);
+            float y = point.y;
+            float front = Mathf.Clamp01(point.z / 0.12f);
+            point.z += front * (
+                0.016f * Feature(x, y, 0.119f, 1.866f, 0.062f, 0.037f) -
+                0.020f * Feature(x, y, 0.079f, 1.913f, 0.048f, 0.025f) +
+                0.014f * Feature(x, y, 0.071f, 1.947f, 0.065f, 0.026f) +
+                0.034f * Feature(x, y, 0f, 1.882f, 0.034f, 0.059f) +
+                0.047f * Feature(x, y, 0f, 1.844f, 0.043f, 0.020f) +
+                0.016f * Feature(x, y, 0.026f, 1.835f, 0.024f, 0.015f) +
+                0.010f * Feature(x, y, 0f, 1.790f, 0.066f, 0.026f) +
+                0.014f * Feature(x, y, 0f, 1.738f, 0.072f, 0.027f));
+            return point;
+        }
+
+        static float Feature(float x, float y, float centerX, float centerY, float width, float height)
+        {
+            float dx = (x - centerX) / width;
+            float dy = (y - centerY) / height;
+            return Mathf.Exp(-dx * dx - dy * dy);
+        }
+
+        static Mesh backpack;
+        public static Mesh Backpack => backpack != null ? backpack : backpack = Shape("Shaped backpack", 32, SquareFabric,
+            new BodyRing(-0.054f, 0.143f, 0.026f, 0.134f, -0.033f),
+            new BodyRing(-0.015f, 0.186f, 0.046f, 0.166f, -0.033f),
+            new BodyRing(0.16f, 0.184f, 0.046f, 0.169f, -0.033f),
+            new BodyRing(0.285f, 0.173f, 0.045f, 0.154f, -0.027f),
+            new BodyRing(0.389f, 0.144f, 0.043f, 0.113f, -0.025f),
+            new BodyRing(0.416f, 0.103f, 0.034f, 0.077f, -0.021f));
+
+        static Mesh backpackPocket;
+        public static Mesh BackpackPocket => backpackPocket != null ? backpackPocket : backpackPocket = Shape("Front backpack pocket", 24, SquareFabric,
+            new BodyRing(-0.005f, 0.099f, 0.018f, 0.024f, -0.187f),
+            new BodyRing(0.031f, 0.139f, 0.024f, 0.042f, -0.193f),
+            new BodyRing(0.151f, 0.141f, 0.022f, 0.041f, -0.193f),
+            new BodyRing(0.191f, 0.117f, 0.020f, 0.032f, -0.193f));
+
+        static Vector3 SquareFabric(Vector3 point)
+        {
+            point.x *= 1.06f + 0.16f * Mathf.Clamp01(-point.z / 0.18f);
+            return point;
+        }
+
+        static Mesh backpackStrap;
+        public static Mesh BackpackStrap => backpackStrap != null ? backpackStrap : backpackStrap = Shape("Shaped backpack strap",
+            new BodyRing(1.22f, 0.016f, 0.010f, 0.008f, 0.137f),
+            new BodyRing(1.32f, 0.025f, 0.012f, 0.011f, 0.161f),
+            new BodyRing(1.44f, 0.027f, 0.010f, 0.014f, 0.141f),
+            new BodyRing(1.525f, 0.024f, 0.014f, 0.019f, 0.101f),
+            new BodyRing(1.568f, 0.022f, 0.043f, 0.052f, 0.029f),
+            new BodyRing(1.571f, 0.020f, 0.024f, 0.038f, 0.025f));
+
         static Mesh hair;
         public static Mesh Hair => hair != null ? hair : hair = BuildHairline();
 
         static Mesh BuildHairline()
         {
-            const int sides = 28;
-            const int rows = 9;
+            const int sides = 44;
+            const int rows = 12;
             var vertices = new Vector3[sides * rows + 1];
             var triangles = new int[sides * (rows * 2 - 1) * 3];
-            vertices[0] = new Vector3(0f, 2.142f, -0.026f);
+            vertices[0] = new Vector3(0f, 2.129f, -0.022f);
             int cursor = 0;
             for (int row = 0; row < rows; row++)
             {
@@ -326,15 +453,15 @@ public class PlayerAppearance
                 {
                     float azimuth = i * Mathf.PI * 2f / sides;
                     float front = Mathf.Sin(azimuth);
-                    float hem = Mathf.Lerp(2.08f, 1.26f, Mathf.InverseLerp(-0.76f, 0.93f, front));
-                    hem += Mathf.Sin(azimuth * 7f + 0.41f) * 0.044f;
+                    float hem = Mathf.Lerp(2.04f, 1.23f, Mathf.InverseLerp(-0.76f, 0.93f, front));
+                    hem += Mathf.Sin(azimuth * 7f + 0.41f) * 0.022f;
                     float polar = (row + 1f) / rows * hem;
-                    float coverage = 1f + 0.015f * Mathf.Sin(azimuth * 12f + polar * 4.5f);
+                    float coverage = 1f + 0.013f * Mathf.Sin(azimuth * 13f + polar * 4.5f);
                     int a = 1 + row * sides + i;
                     int b = 1 + row * sides + (i + 1) % sides;
-                    vertices[a] = new Vector3(Mathf.Cos(azimuth) * Mathf.Sin(polar) * 0.229f * coverage,
-                        1.882f + Mathf.Cos(polar) * 0.26f,
-                        -0.026f + front * Mathf.Sin(polar) * 0.223f * coverage);
+                    vertices[a] = new Vector3(Mathf.Cos(azimuth) * Mathf.Sin(polar) * 0.222f * coverage,
+                        1.883f + Mathf.Cos(polar) * 0.246f,
+                        -0.022f + front * Mathf.Sin(polar) * (front > 0f ? 0.241f : 0.222f) * coverage);
                     if (row == 0)
                     {
                         triangles[cursor++] = 0;
@@ -356,9 +483,10 @@ public class PlayerAppearance
             return mesh;
         }
 
-        static Mesh Shape(string name, params BodyRing[] profile)
+        static Mesh Shape(string name, params BodyRing[] profile) => Shape(name, 24, null, profile);
+
+        static Mesh Shape(string name, int sides, System.Func<Vector3, Vector3> sculpt, params BodyRing[] profile)
         {
-            const int sides = 20;
             var vertices = new Vector3[profile.Length * sides + 2];
             var triangles = new int[(profile.Length - 1) * sides * 6 + sides * 6];
             int cursor = 0;
@@ -398,24 +526,86 @@ public class PlayerAppearance
                 triangles[cursor++] = topRing + next;
                 triangles[cursor++] = topRing + i;
             }
-            var mesh = new Mesh { name = name, vertices = vertices, triangles = triangles };
+            var uv = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                if (sculpt != null) vertices[i] = sculpt(vertices[i]);
+                Vector3 point = vertices[i];
+                uv[i] = new Vector2(point.x * 5.7f + point.z * 3.3f, point.y * 7.2f);
+            }
+            var mesh = new Mesh { name = name, vertices = vertices, triangles = triangles, uv = uv };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
         }
     }
 
-    static void WearMesh(Transform parent, Mesh mesh, Color color, Vector3 scale)
+    static readonly Dictionary<(Color32 tint, bool denim), Material> fabrics = new Dictionary<(Color32, bool), Material>();
+    static Texture2D cottonWeave, denimWeave;
+
+    static Material Fabric(Color tint, bool denim)
+    {
+        var key = ((Color32)tint, denim);
+        if (fabrics.TryGetValue(key, out var material) && material != null) return material;
+        if (denim && denimWeave == null) denimWeave = MakeWeave(true);
+        if (!denim && cottonWeave == null) cottonWeave = MakeWeave(false);
+        material = Mats.NewLit();
+        material.name = denim ? "Denim clothing" : "Woven fabric";
+        material.color = tint;
+        material.mainTexture = denim ? denimWeave : cottonWeave;
+        material.SetFloat("_Smoothness", 0.12f);
+        fabrics[key] = material;
+        return material;
+    }
+
+    static Texture2D MakeWeave(bool denim)
+    {
+        const int size = 32;
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float thread = denim
+                ? Mathf.Cos((x - y) * Mathf.PI * 0.25f) * 7f + Mathf.Sin(x * Mathf.PI * 0.5f) * 3f
+                : Mathf.Cos(x * Mathf.PI * 0.5f) * 4f + Mathf.Sin(y * Mathf.PI * 0.5f) * 3f;
+            byte shade = (byte)Mathf.RoundToInt(240f + thread);
+            pixels[y * size + x] = new Color32(shade, shade, shade, 255);
+        }
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
+        {
+            name = denim ? "Diagonal denim weave" : "Cotton weave",
+            wrapMode = TextureWrapMode.Repeat,
+            filterMode = FilterMode.Trilinear,
+            anisoLevel = 4
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+        return texture;
+    }
+
+    static void WearMesh(Transform parent, Mesh mesh, Color color, Vector3 scale) => WearMesh(parent, mesh, Mats.Get(color), scale);
+
+    static void WearMesh(Transform parent, Mesh mesh, Material material, Vector3 scale)
     {
         var section = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
         section.transform.SetParent(parent, false);
         section.transform.localScale = scale;
         section.GetComponent<MeshFilter>().sharedMesh = mesh;
-        section.GetComponent<MeshRenderer>().sharedMaterial = Mats.Get(color);
+        section.GetComponent<MeshRenderer>().sharedMaterial = material;
     }
 
-    static void BuildHair(Transform root, int style, Color hair)
+    internal static void BuildWalkingShoe(Transform attachment)
     {
+        WearMesh(attachment, AvatarMeshes.Shoe, new Color32(42, 43, 44, 255), Vector3.one);
+        WearMesh(attachment, AvatarMeshes.Sole, new Color32(166, 161, 148, 255), Vector3.one);
+        for (int lace = 0; lace < 3; lace++)
+            P(PrimitiveType.Sphere, attachment, new Vector3(0f, -0.788f - lace * 0.01f, 0.078f + lace * 0.021f),
+                new Vector3(0.086f, 0.011f, 0.014f), new Color32(151, 146, 135, 255));
+    }
+
+    internal static void BuildHair(Transform root, int style, Color hair)
+    {
+        if (style == 7) style = 0;
         if (style >= 0 && style <= 4)
             WearMesh(root, AvatarMeshes.Hair, hair, Vector3.one);
         switch (style)
@@ -456,7 +646,7 @@ public class PlayerAppearance
         }
     }
 
-    static void BuildAccessory(Transform root, int accessory, Color shirt, Color dark)
+    internal static void BuildAccessory(Transform root, int accessory, Color shirt, Color dark)
     {
         switch (accessory)
         {

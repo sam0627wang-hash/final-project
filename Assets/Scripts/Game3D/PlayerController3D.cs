@@ -37,6 +37,8 @@ public class PlayerController3D : MonoBehaviour
     float walkCycle;
     float moveBlend;      // 0 = standing, 1 = walking / running (smoothed)
     float runBlend;       // 0 = walking, 1 = running (smoothed)
+    Transform animatedAvatar;
+    CampusAvatarRig avatarRig;
     Transform hipL, hipR, shoulderL, shoulderR;
 
     void Awake()
@@ -150,11 +152,15 @@ public class PlayerController3D : MonoBehaviour
         FindLimbs();
         moveBlend = 0f;
         walkCycle = 0f;
-        // sitting: thighs forward, arms reaching for the handlebar
-        if (hipL != null) hipL.localRotation = Quaternion.Euler(-78f, 0f, 6f);
-        if (hipR != null) hipR.localRotation = Quaternion.Euler(-78f, 0f, -6f);
-        if (shoulderL != null) shoulderL.localRotation = Quaternion.Euler(-62f, 0f, 10f);
-        if (shoulderR != null) shoulderR.localRotation = Quaternion.Euler(-62f, 0f, -10f);
+        if (avatarRig != null)
+            avatarRig.SetRiding(rideRoot);
+        else
+        {
+            if (hipL != null) hipL.localRotation = Quaternion.Euler(-78f, 0f, 6f);
+            if (hipR != null) hipR.localRotation = Quaternion.Euler(-78f, 0f, -6f);
+            if (shoulderL != null) shoulderL.localRotation = Quaternion.Euler(-62f, 0f, 10f);
+            if (shoulderR != null) shoulderR.localRotation = Quaternion.Euler(-62f, 0f, -10f);
+        }
         visual.localPosition = new Vector3(0f, -0.12f, -0.28f);
         visual.localRotation = Quaternion.Euler(6f, 0f, 0f);
         if (rideRoot != null) rideRoot.localRotation = Quaternion.Euler(0f, 0f, lean);
@@ -188,6 +194,7 @@ public class PlayerController3D : MonoBehaviour
         visual.SetParent(transform, false);
         visual.localPosition = Vector3.zero;
         visual.localRotation = Quaternion.identity;
+        if (avatarRig != null) avatarRig.SetLocomotion(0f, 0f);
         return scooter;
     }
 
@@ -201,6 +208,14 @@ public class PlayerController3D : MonoBehaviour
         float k = 1f - Mathf.Exp(-10f * Time.deltaTime);
         moveBlend = Mathf.Lerp(moveBlend, moving ? 1f : 0f, k);
         runBlend = Mathf.Lerp(runBlend, running ? 1f : 0f, k);
+
+        if (avatarRig != null)
+        {
+            avatarRig.SetLocomotion(moveBlend, runBlend);
+            visual.localPosition = Vector3.zero;
+            visual.localRotation = Quaternion.identity;
+            return;
+        }
 
         if (moving) walkCycle += Time.deltaTime * Mathf.Lerp(9f, 13f, runBlend);
         else if (moveBlend < 0.02f) walkCycle = 0f;
@@ -224,8 +239,9 @@ public class PlayerController3D : MonoBehaviour
     // the figure can be rebuilt (appearance changes), so look the joints up again when needed
     void FindLimbs()
     {
-        if (hipL != null && hipL.gameObject.activeInHierarchy) return;
-        var avatar = visual.Find("Avatar");
+        if (animatedAvatar != null && animatedAvatar.gameObject.activeInHierarchy) return;
+        var avatar = animatedAvatar = visual.Find("Avatar");
+        avatarRig = avatar != null ? avatar.GetComponent<CampusAvatarRig>() : null;
         if (avatar == null) { hipL = hipR = shoulderL = shoulderR = null; return; }
         hipL = avatar.Find("HipL");
         hipR = avatar.Find("HipR");

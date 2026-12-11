@@ -70,6 +70,7 @@ public class AppearanceUI : MonoBehaviour
         subtitle = GameUI3D.Text(bg.transform, "Subtitle", "", 28f, new Color(0.35f, 0.37f, 0.45f), TextAlignmentOptions.Center, FontStyles.Italic);
         Height(subtitle.gameObject, 40f);
 
+        AddRow(bg.transform, template, "Model", () => current.model, x => current.model = x, PlayerAppearance.ModelNames, null);
         AddRow(bg.transform, template, "Skin", () => current.skin, x => current.skin = x, PlayerAppearance.SkinNames, PlayerAppearance.SkinColors);
         AddRow(bg.transform, template, "Hair", () => current.hairStyle, x => current.hairStyle = x, PlayerAppearance.HairStyleNames, null);
         AddRow(bg.transform, template, "Hair Color", () => current.hairColor, x => current.hairColor = x, PlayerAppearance.HairColorNames, PlayerAppearance.HairColors);
@@ -118,7 +119,7 @@ public class AppearanceUI : MonoBehaviour
         h.childControlHeight = true;
         h.childForceExpandWidth = false;
         h.childForceExpandHeight = true;
-        Height(go, 84f);
+        Height(go, 72f);
 
         var l = GameUI3D.Text(go.transform, "Label", label, 30f, GameUI3D.Dark, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         Width(l.gameObject, 190f);

@@ -15,6 +15,8 @@ public partial class CampusWorld
     {
         foreach (var block in buildingRects)
             AddWalkObstacle(block);
+        foreach (var median in streetMedianRects)
+            AddWalkObstacle(median);
         foreach (var shore in lakeOutlines)
         {
             var min = new Vector2(shore[0].x, shore[0].z);
@@ -29,9 +31,19 @@ public partial class CampusWorld
         }
 
         AddWalkObstacle(new Rect(-7.6f, FountainPosition.z - 7.6f, 15.2f, 15.2f));
-        AddWalkObstacle(new Rect(-GateIslandRadius, GateIslandZ - GateIslandRadius, GateIslandRadius * 2f, GateIslandRadius * 2f));
-        AddWalkObstacle(Rect.MinMaxRect(-CampusHalf, MainGateZ - 0.28f, -7.1f, MainGateZ + 0.28f));
-        AddWalkObstacle(Rect.MinMaxRect(7.1f, MainGateZ - 0.28f, CampusHalf, MainGateZ + 0.28f));
+        AddWalkObstacle(new Rect(GateFlowerBedPosition.x - GateIslandHalfWidth, GateFlowerBedPosition.z - GateIslandHalfDepth,
+            GateIslandHalfWidth * 2f, GateIslandHalfDepth * 2f));
+        AddWalkObstacle(new Rect(GateGuardhousePosition.x - GateGuardhouseWidth * 0.5f, GateGuardhousePosition.z - GateGuardhouseDepth * 0.5f,
+            GateGuardhouseWidth, GateGuardhouseDepth));
+        foreach (var fence in gateFenceFootprints)
+            AddWalkObstacle(fence);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            AddWalkObstacle(new Rect(side * BridgeParapetX - BridgeParapetWidth * 0.5f, MainGateZ,
+                BridgeParapetWidth, BridgeLength));
+            AddWalkObstacle(new Rect(side * GatePillarX - GatePillarBaseWidth * 0.5f, MainGateZ - GatePillarBaseDepth * 0.5f,
+                GatePillarBaseWidth, GatePillarBaseDepth));
+        }
 
         // Building corners form a reusable visibility graph. Add only exposed corners that can be walked around.
         const float gap = 0.24f;

@@ -8,12 +8,13 @@ public partial class CampusWorld
     static readonly Color CampusStone = new Color32(194, 181, 158, 255);
     static readonly Color CampusRoof = new Color32(116, 73, 62, 255);
     static readonly Color CampusGlass = new Color32(49, 69, 70, 255);
-    static readonly Vector3 LibraryCenter = new Vector3(-29f, 0f, 4f);
-    static readonly Vector3 AdministrationCenter = new Vector3(27f, 0f, -6f);
-    static readonly Vector3 ClassroomCenter = new Vector3(28f, 0f, 27f);
-    static readonly Vector3 EngineeringCenter = new Vector3(55f, 0f, 35f);
+    static readonly Vector3 LibraryCenter = FountainPosition + new Vector3(-29f, 0f, 2f);
+    internal static readonly Vector3 AdministrationCenter = FountainPosition + new Vector3(31f, 0f, -15f);
+    static readonly Vector3 ClassroomCenter = FountainPosition + new Vector3(30f, 0f, 39f);
+    static readonly Vector3 AuditoriumCenter = FountainPosition + new Vector3(69.5f, 0f, -3f);
+    static readonly Vector3 EngineeringCenter = FountainPosition + new Vector3(63f, 0f, 36.5f);
     static readonly Vector3 ActivityCenter = new Vector3(-22.8f, 0f, -38.5f);
-    static readonly Vector3 GymCenter = new Vector3(-57f, 0f, 17f);
+    static readonly Vector3 GymCenter = FountainPosition + new Vector3(-57f, 0f, 15f);
 
     void BuildLibrary()
     {
@@ -161,7 +162,7 @@ public partial class CampusWorld
 
     void BuildAuditorium()
     {
-        var site = CampusSite("大禮堂", new Vector3(52f, 0f, 4f), Vector3.left);
+        var site = CampusSite("大禮堂", AuditoriumCenter, Vector3.left);
         CampusBlock(site, "Auditorium main hall", Vector2.zero, 19f, 13.8f, 13.4f, CampusBrick, CampusStone, 2.4f);
         GabledRoof(site, "Auditorium upper pediment", 19.6f, 14.3f, 2.8f, new Vector3(0f, 13.35f, 0f), CampusStone, CampusRoof);
         EntryGlass(site, 6.97f, 8.3f, 5.4f);

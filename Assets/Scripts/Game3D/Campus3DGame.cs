@@ -27,6 +27,17 @@ public class Campus3DGame : MonoBehaviour
 
     static readonly Dictionary<string, (string category, Choice[] items)> StreetFoodMenus = new()
     {
+        [CampusWorld.YangSoyMilk] = ("豆漿菜單", new[]
+        {
+            StreetFood("豆漿", 30, 3, 4),
+            StreetFood("蛋餅", 40, 6, 3)
+        }),
+        [CampusWorld.VietnamJin] = ("小吃菜單", new[] { StreetFood("關東煮", 65, 7, 4) }),
+        [CampusWorld.MorningHill] = ("早午餐菜單", new[]
+        {
+            StreetFood("玉米蛋餅", 45, 6, 4),
+            StreetFood("豬肉蛋吐司", 55, 8, 4)
+        }),
         [CampusWorld.Qilixiang] = ("飲料菜單", new[] { StreetFood("紅茶", 35, 0, 4) }),
         [CampusWorld.ChungChengAirport] = ("小吃菜單", new[] { StreetFood("鹹酥雞", 80, 3, 6) }),
         [CampusWorld.QingHuoTang] = ("甜品菜單", new[]
@@ -43,7 +54,13 @@ public class Campus3DGame : MonoBehaviour
         {
             StreetFood("甘蔗青茶", 50, 1, 5),
             StreetFood("古早味鮮奶茶", 65, 2, 6)
-        })
+        }),
+        [CampusWorld.Donburi] = ("丼飯菜單", new[] { StreetFood("唐揚雞咖哩飯", 145, 12, 5), StreetFood("豬排丼飯", 130, 10, 4) }),
+        [CampusWorld.RedNoodleHouse] = ("麵食菜單", new[] { StreetFood("牛肉麵", 125, 10, 5), StreetFood("乾拌麵", 70, 7, 3) }),
+        [CampusWorld.OrientalBreakfast] = ("早午餐菜單", new[] { StreetFood("蛋餅", 40, 5, 3), StreetFood("鮮奶茶", 40, 1, 4) }),
+        [CampusWorld.MorningKitchen] = ("早午餐菜單", new[] { StreetFood("鐵板麵", 65, 7, 3), StreetFood("紅茶", 25, 0, 3) }),
+        [CampusWorld.XianSheng] = ("小吃菜單", new[] { StreetFood("蛋炒飯", 85, 8, 4), StreetFood("鍋燒意麵", 90, 9, 4) }),
+        [CampusWorld.FengZheng] = ("台式料理菜單", new[] { StreetFood("排骨飯", 95, 9, 4), StreetFood("滷肉飯", 50, 6, 3) })
     };
 
     static Choice StreetFood(string label, int price, int energy, int mood)
@@ -158,6 +175,7 @@ public class Campus3DGame : MonoBehaviour
         BuildCameraAndLight();
         world = CampusWorld.Build();
         BuildPlayer();
+        world.TrackGatePlayer(player.transform);
         cameraFollow.target = player.transform;
         cameraFollow.hideWhenClose = playerVisual;
         player.cameraTransform = cam.transform;
@@ -269,8 +287,8 @@ public class Campus3DGame : MonoBehaviour
         cameraFollow.enabled = false;
         world.SetHome(profile != null ? profile.id : "renter");
         player.Teleport(world.spawnPoint, world.spawnYaw);
-        cam.transform.position = new Vector3(-9f, 7.4f, -24f);
-        cam.transform.LookAt(new Vector3(1f, 0.8f, 13f));
+        cam.transform.position = CampusWorld.FountainPosition + new Vector3(-9f, 7.4f, -26f);
+        cam.transform.LookAt(CampusWorld.FountainPosition + new Vector3(1f, 0.8f, 11f));
         foreach (var f in friends) { f.ResetState(); UpdateFriendLabel(f); }
         ClearCampusStuff();
         RemoveScooter();
@@ -816,7 +834,9 @@ public class Campus3DGame : MonoBehaviour
         if (eventMarker != null) snap.pins.Add(new PhoneSnapshot.Pin { name = "Event", pos = eventMarker.door, target = true });
         snap.pins.Add(new PhoneSnapshot.Pin { name = "CCU 大門", pos = CampusWorld.GateArchPosition, landmark = true, labelSide = 1 });
         snap.pins.Add(new PhoneSnapshot.Pin { name = "校徽地標", pos = CampusWorld.GateLandmarkPosition, landmark = true, labelSide = -1 });
+        snap.pins.Add(new PhoneSnapshot.Pin { name = CampusWorld.GateParkingName, pos = CampusWorld.GateParkingPosition, landmark = true });
         snap.pins.Add(new PhoneSnapshot.Pin { name = "噴水池", pos = CampusWorld.FountainPosition, landmark = true });
+        snap.pins.Add(new PhoneSnapshot.Pin { name = "至善廣場", pos = CampusWorld.ZhishanPosition, landmark = true });
         snap.roads = world.roadRects;
         snap.buildings = world.buildingRects;
         snap.lakeOutlines = world.lakeOutlines;
