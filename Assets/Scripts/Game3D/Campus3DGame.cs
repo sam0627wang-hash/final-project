@@ -81,6 +81,7 @@ public class Campus3DGame : MonoBehaviour
     // game data (same as the original)
     EventDatabase database;
     SoundFx sfx;
+    GameAudio gameAudio;
     StatsModel stats;
     CharacterProfile profile;
     string playerName = "Player";
@@ -160,6 +161,15 @@ public class Campus3DGame : MonoBehaviour
     static readonly Color ShopColor = new Color(0.93f, 0.3f, 0.18f);
     static readonly Color WeatherColor = new Color(0.12f, 0.52f, 0.78f);
 
+    // background students walking and riding e-bikes (see CampusCrowd.cs)
+    CampusCrowd crowd;
+    public int crowdWalkers = 18;
+    public int crowdRiders = 7;
+    bool indoors;
+    bool ebikeCrashToday;
+    bool recklessRiderToday;
+    float recklessRiderAt, walkingTime;
+
     // endings & achievements (see Achievements.cs)
     RunRecord run = new RunRecord();
     readonly Queue<string> achievementQueue = new Queue<string>();
@@ -170,6 +180,7 @@ public class Campus3DGame : MonoBehaviour
     void Start()
     {
         sfx = gameObject.AddComponent<SoundFx>();
+        gameAudio = GameAudio.Create();
         database = gameObject.AddComponent<EventDatabase>();
 
         BuildCameraAndLight();
@@ -182,12 +193,20 @@ public class Campus3DGame : MonoBehaviour
 
         ui = GameUI3D.Build();
         weather = WeatherSystem.Create(cam.transform, sun);
+        weather.onLightning = () => { if (gameAudio != null) gameAudio.Thunder(); };
         ui.phone.onOrder = OrderItem;
         SpawnFriends();
+        crowd = CampusCrowd.Create(world, player.transform);
+        crowd.Spawn(crowdWalkers, crowdRiders);
+        crowd.onHitPlayer = OnEBikeHit;
         ui.skipButton.onClick.AddListener(OnSkip);
         ui.phone.provider = BuildSnapshot;
         ui.phone.onUnreadChanged = UpdatePhoneBadge;
-        ui.phone.onClosed = () => player.canMove = state == State.Walking;
+        ui.phone.onClosed = () =>
+        {
+            player.canMove = state == State.Walking;
+            if (sfx != null) sfx.PhoneClose();
+        };
         ui.phoneButton.onClick.AddListener(() => { if (state == State.Walking) TogglePhone(); });
         ui.restartButton.onClick.AddListener(Restart);
 
@@ -396,9 +415,15 @@ public class Campus3DGame : MonoBehaviour
         rodeHomeToday = false;
         walkingToDormTonight = false;
 
+        if (sfx != null) sfx.Morning();   // the campus bell: a new day
+
         // today's weather, and anything ordered online yesterday
         weather.NewDay();
         soakedToday = false;
+        ebikeCrashToday = false;
+        // some days a rider staring at their phone comes straight at you (you can dodge!)
+        recklessRiderToday = Random.value < 0.35f;
+        recklessRiderAt = walkingTime + Random.Range(25f, 120f);
         wetness = 0f;
         DeliverOrders();
         var weatherEffect = weather.MorningEffect();
@@ -627,6 +652,7 @@ public class Campus3DGame : MonoBehaviour
     void Update()
     {
         if (ui == null) return;
+        UpdateAudio();
         if (state == State.Customize) { UpdateCustomize(); return; }
         var kb = Keyboard.current;
 
@@ -652,6 +678,19 @@ public class Campus3DGame : MonoBehaviour
         if (state != State.Walking) return;   // (the scooter can end the game, e.g. a fine)
         UpdateWeather();
         if (state != State.Walking) return;
+#if UNITY_EDITOR
+        // editor-only test key: F9 sends an e-bike straight at you
+        if (kb != null && kb.f9Key.wasPressedThisFrame) DebugEBikeCrash();
+#endif
+        if (!player.riding)
+        {
+            walkingTime += Time.deltaTime;
+            if (recklessRiderToday && walkingTime >= recklessRiderAt)
+            {
+                if (crowd.SendRecklessRider()) recklessRiderToday = false;
+                else recklessRiderAt = walkingTime + 5f;   // no rider close enough yet: try again soon
+            }
+        }
         UpdateGuideArrow(pos);
         if (CheckEncounters(pos)) return;
 
@@ -767,6 +806,7 @@ public class Campus3DGame : MonoBehaviour
         {
             ui.phone.Open();
             player.canMove = false;
+            if (sfx != null) sfx.PhoneOpen();
         }
     }
 
@@ -1210,6 +1250,7 @@ public class Campus3DGame : MonoBehaviour
             CloseCard();
             if (choice != study) return;
             if (sfx != null) sfx.Click();
+            if (sfx != null) sfx.Page();
             stats.Apply(study.effect);
             RefreshUI();
             run.studySessions++;
@@ -1388,8 +1429,31 @@ public class Campus3DGame : MonoBehaviour
         }, false);
     }
 
+    // tells the music / ambience / footsteps what is going on
+    void UpdateAudio()
+    {
+        if (gameAudio == null || player == null) return;
+        var kb = Keyboard.current;
+        if (kb != null && kb.mKey.wasPressedThisFrame && state != State.Customize)
+        {
+            gameAudio.musicOn = !gameAudio.musicOn;
+            ShowToast(gameAudio.musicOn ? "Music on  (M)" : "Music off  (M)");
+        }
+        bool walking = state == State.Walking;
+        gameAudio.player = player.transform;
+        gameAudio.walking = walking && !player.riding;
+        gameAudio.riding = walking && player.riding;
+        gameAudio.playerSpeed = player.Speed;
+        gameAudio.rideSpeed = player.Speed;
+        gameAudio.indoors = indoors || state == State.Minigame;
+        gameAudio.raining = weather != null && weather.RainingNow && state != State.Minigame;
+        gameAudio.storm = weather != null && weather.Today == WeatherSystem.Kind.Storm;
+        gameAudio.night = clock >= 18.5f || clock < 5.5f;
+    }
+
     void OpenCard(GameEvent ev, System.Action<Choice> onChosen, bool preview = true)
     {
+        if (sfx != null) sfx.Pop();
         BeginCard();
         ui.cardUI.Show(ev, onChosen, preview);
     }
@@ -1633,6 +1697,7 @@ public class Campus3DGame : MonoBehaviour
         if (hasShown)
         {
             int dMoney = stats.Money - shownMoney;
+            if (dMoney != 0 && sfx != null) sfx.Coin();
             if (dMoney != 0) ui.phone.AddTransaction(string.IsNullOrEmpty(moneyReason) ? "Other" : moneyReason, dMoney, Stamp());
             int dEnergy = stats.Energy - shownEnergy;
             int dGrade = stats.Grade - shownGrade;
@@ -1938,7 +2003,13 @@ public class Campus3DGame : MonoBehaviour
     void UpdateWeather()
     {
         float dt = Time.deltaTime;
-        bool raining = weather.RainingNow;
+        bool nowIndoors = world.IsIndoors(player.transform.position);
+        if (nowIndoors != indoors)
+        {
+            indoors = nowIndoors;
+            weather.Suppress(indoors);   // no rain inside the library
+        }
+        bool raining = weather.RainingNow && !indoors;
         bool showUmbrella = raining && hasUmbrella && !player.riding;
         if (umbrellaModel.gameObject.activeSelf != showUmbrella) umbrellaModel.gameObject.SetActive(showUmbrella);
 
@@ -2015,7 +2086,7 @@ public class Campus3DGame : MonoBehaviour
             ui.achievementText.text = "<size=65%><color=#FFD24D>ACHIEVEMENT UNLOCKED</color></size>\n<b>" + def.title +
                                       "</b>\n<size=62%><color=#C8CCD6>" + def.desc + "</color></size>";
             ui.achievementRoot.SetActive(true);
-            if (sfx != null) sfx.Good();
+            if (sfx != null) sfx.Chime();
             yield return new WaitForSeconds(3f);
             ui.achievementRoot.SetActive(false);
             yield return new WaitForSeconds(0.25f);
@@ -2051,6 +2122,14 @@ public class Campus3DGame : MonoBehaviour
         if (!Application.isPlaying || weather == null || profile == null) return;
         weather.DebugSetToday(WeatherSystem.Kind.Sunny);
         SetTimeOfDay(clock);
+    }
+
+    [ContextMenu("Debug: E-bike Crash")]
+    void DebugEBikeCrash()
+    {
+        if (!Application.isPlaying || crowd == null || state != State.Walking) return;
+        ebikeCrashToday = false;
+        crowd.DebugRiderAtPlayer();
     }
 
     [ContextMenu("Debug: End The Month Now")]
@@ -2249,6 +2328,22 @@ public class Campus3DGame : MonoBehaviour
         {
             CloseCard();
         }
+    }
+
+    // An e-bike ran into you (see CampusCrowd). One real crash per day at most; otherwise a near miss.
+    void OnEBikeHit(bool reckless)
+    {
+        if (state != State.Walking || player.riding || stats == null) return;
+        if (ebikeCrashToday)
+        {
+            ShowToast("An e-bike brushes past you. That was close!");
+            return;
+        }
+        ebikeCrashToday = true;
+        if (sfx != null) sfx.Crash();
+        var ev = CampusEncounters.EBikeCrash(reckless);
+        encounterTitle = ev.title;
+        OpenCard(ev, OnEncounterChoice);
     }
 
     void ClearCampusStuff()

@@ -15,6 +15,7 @@ public sealed class CampusAvatarRig : MonoBehaviour
     static readonly string[] HairModels = { "Hair_SimpleParted", "Hair_Long", null, "Hair_Buns", null, null, null, "Hair_Buzzed" };
     static readonly GameObject[] modelAssets = new GameObject[Models.Length];
     static readonly BodyMesh[] bodyMeshes = new BodyMesh[Models.Length];
+    static readonly Dictionary<int, Mesh> shapedMeshes = new Dictionary<int, Mesh>();
     static readonly Material[] bodyMaterials = new Material[Models.Length];
     static readonly AnimationClip[] clips = new AnimationClip[Motions.Length];
     static Material eyeMaterial;
@@ -46,9 +47,18 @@ public sealed class CampusAvatarRig : MonoBehaviour
 
     PlayableGraph graph;
     AnimationMixerPlayable mixer;
+    AnimationClipPlayable walkClip, runClip;
+    float stridePhase;   // 0..1, shared by the walk and run cycles so the feet stay in step when they blend
+
+    // The Quaternius walk / run clips are "in place". To stop the feet sliding, the cycle is played
+    // at the cadence that matches the ground speed: one walk cycle covers ~1.65 m, one run cycle ~3 m.
+    const float WalkStride = 1.65f, RunStride = 3.0f;
+    const float WalkNativeRate = 0.75f, RunNativeRate = 1.07f;   // cycles per second at clip speed 1
     Transform hips, spine, chest;
     Limb leftArm, rightArm, leftLeg, rightLeg;
+    Transform leftToes, rightToes;
     Transform scooter;
+    Transform seat;      // sitting on a chair (see SetSeated)
 
     internal static bool TryBuild(Transform root, PlayerAppearance look, bool backpack, float width, float height, float depth)
     {
@@ -90,7 +100,8 @@ public sealed class CampusAvatarRig : MonoBehaviour
 
         if (bodyMeshes[index]?.mesh == null) bodyMeshes[index] = PrepareBodyMesh(root, body);
         var source = bodyMeshes[index];
-        body.sharedMesh = source.mesh;
+        float girth = Mathf.Lerp(1f, width, 0.68f), belly = Mathf.Lerp(1f, depth, 0.58f);
+        body.sharedMesh = ShapedMesh(index, root, body, source.mesh, girth, belly);
         body.sharedMaterial = material;
         var clothes = new MaterialPropertyBlock();
         clothes.SetColor(SkinTintId, new Color(skin.r / 0.95f, skin.g / 0.80f, skin.b / 0.67f));
@@ -109,11 +120,13 @@ public sealed class CampusAvatarRig : MonoBehaviour
         {
             var pack = new GameObject("Backpack attachment").transform;
             pack.SetParent(root, false);
-            pack.localScale = new Vector3(index == 0 ? 1f : 0.86f, index == 0 ? 0.98f : 0.92f, 0.94f);
+            pack.localScale = new Vector3((index == 0 ? 1f : 0.86f) * girth, index == 0 ? 0.98f : 0.92f, 0.94f * belly);
             PlayerAppearance.BuildBackpack(pack, 1f, 0.94f, new Color32(24, 25, 28, 255));
             pack.SetParent(chest, true);
         }
-        root.localScale = new Vector3(Mathf.Lerp(1f, width, 0.68f), height, Mathf.Lerp(1f, depth, 0.58f));
+        // Body width/depth live in the mesh (see ShapedMesh). Scaling the root unevenly would shear
+        // every limb as it swings, which is what made the "Round" body break up while walking.
+        root.localScale = Vector3.one * height;
         root.gameObject.AddComponent<CampusAvatarRig>().Bind(animator);
         return true;
     }
@@ -154,6 +167,107 @@ public sealed class CampusAvatarRig : MonoBehaviour
             positions[i] = (positions[i] - Vector3.up * bottom) / height;
         mesh.SetUVs(1, positions);
         return new BodyMesh { mesh = mesh, bottom = bottom, top = top };
+    }
+
+    // Makes a copy of the body mesh with a wider / deeper torso, thighs and upper arms, using the
+    // skin weights so each part swells around its own bone instead of the whole figure being stretched.
+    static Mesh ShapedMesh(int index, Transform root, SkinnedMeshRenderer body, Mesh baseMesh, float girth, float belly)
+    {
+        if (Mathf.Abs(girth - 1f) < 0.01f && Mathf.Abs(belly - 1f) < 0.01f) return baseMesh;
+        int key = index * 1000000 + Mathf.RoundToInt(girth * 100f) * 1000 + Mathf.RoundToInt(belly * 100f);
+        if (shapedMeshes.TryGetValue(key, out Mesh cached) && cached != null) return cached;
+
+        var animator = body.GetComponentInParent<Animator>();
+        Transform[] bones = body.bones;
+        Matrix4x4[] bindposes = baseMesh.bindposes;
+        if (animator == null || bones == null || bones.Length != bindposes.Length) return baseMesh;
+        Matrix4x4 meshToRoot = root.worldToLocalMatrix * body.transform.localToWorldMatrix;
+        Matrix4x4 rootToMesh = meshToRoot.inverse;
+
+        // which bone indices belong to which part, and where that bone sits in root space (bind pose)
+        var part = new int[bones.Length];      // 0 none, 1 torso, 2 thigh, 3 upper arm
+        var centre = new Vector3[bones.Length];
+        var along = new Vector3[bones.Length];
+        Vector3 BindPosition(Transform t)
+        {
+            int i = t == null ? -1 : System.Array.IndexOf(bones, t);
+            return i < 0 ? meshToRoot.MultiplyPoint3x4(body.transform.InverseTransformPoint(t.position))
+                         : meshToRoot.MultiplyPoint3x4(bindposes[i].inverse.MultiplyPoint3x4(Vector3.zero));
+        }
+        void Mark(HumanBodyBones humanBone, HumanBodyBones childBone, int kind)
+        {
+            Transform t = animator.GetBoneTransform(humanBone);
+            int i = t == null ? -1 : System.Array.IndexOf(bones, t);
+            if (i < 0) return;
+            part[i] = kind;
+            centre[i] = BindPosition(t);
+            Transform child = animator.GetBoneTransform(childBone);
+            along[i] = child == null ? Vector3.down : (BindPosition(child) - centre[i]).normalized;
+        }
+        Mark(HumanBodyBones.Hips, HumanBodyBones.Spine, 1);
+        Mark(HumanBodyBones.Spine, HumanBodyBones.Chest, 1);
+        Mark(HumanBodyBones.Chest, HumanBodyBones.Neck, 1);
+        Mark(HumanBodyBones.UpperChest, HumanBodyBones.Neck, 1);
+        Mark(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, 2);
+        Mark(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, 2);
+        Mark(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, 3);
+        Mark(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, 3);
+
+        Mesh mesh = Instantiate(baseMesh);
+        mesh.name = baseMesh.name + " (body shape)";
+        Vector3[] vertices = mesh.vertices;
+        Vector3[] normals = mesh.normals;
+        var weights = mesh.GetAllBoneWeights();
+        var counts = mesh.GetBonesPerVertex();
+        bool hasNormals = normals != null && normals.Length == vertices.Length;
+        float torsoX = girth * 1.05f - 0.05f, torsoZ = belly * 1.1f - 0.1f;
+        float limbX = 1f + (girth - 1f) * 0.8f, limbZ = 1f + (girth - 1f) * 0.55f;
+        int w = 0;
+        for (int v = 0; v < vertices.Length; v++)
+        {
+            Vector3 p = meshToRoot.MultiplyPoint3x4(vertices[v]);
+            Vector3 offset = Vector3.zero;
+            Vector3 normalScale = Vector3.zero;
+            float total = 0f;
+            for (int k = 0; k < counts[v]; k++, w++)
+            {
+                var bw = weights[w];
+                int kind = part[bw.boneIndex];
+                if (kind == 0 || bw.weight <= 0f) continue;
+                Vector3 c = centre[bw.boneIndex];
+                Vector3 d = p - c;
+                if (kind == 1)
+                {
+                    // torso: wider and deeper around the body's centre line
+                    d = new Vector3(p.x, 0f, d.z);
+                    Vector3 scale = new Vector3(torsoX, 1f, torsoZ);
+                    offset += Vector3.Scale(d, scale - Vector3.one) * bw.weight;
+                    normalScale += new Vector3(1f / scale.x, 1f, 1f / scale.z) * bw.weight;
+                }
+                else
+                {
+                    // thigh / upper arm: thicker all round its own bone
+                    Vector3 dir = along[bw.boneIndex];
+                    Vector3 across = d - Vector3.Dot(d, dir) * dir;
+                    offset += across * ((kind == 2 ? limbX : limbZ) - 1f) * bw.weight;
+                    normalScale += Vector3.one * bw.weight;
+                }
+                total += bw.weight;
+            }
+            if (total <= 0f) continue;
+            vertices[v] = rootToMesh.MultiplyPoint3x4(p + offset);
+            if (hasNormals)
+            {
+                Vector3 n = meshToRoot.MultiplyVector(normals[v]);
+                Vector3 inv = normalScale + Vector3.one * (1f - total);
+                normals[v] = rootToMesh.MultiplyVector(Vector3.Scale(n, inv)).normalized;
+            }
+        }
+        mesh.vertices = vertices;
+        if (hasNormals) mesh.normals = normals;
+        mesh.RecalculateBounds();
+        shapedMeshes[key] = mesh;
+        return mesh;
     }
 
     static Material BodyMaterial(int index)
@@ -227,6 +341,8 @@ public sealed class CampusAvatarRig : MonoBehaviour
         rightArm = new Limb(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, transform);
         leftLeg = new Limb(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, transform);
         rightLeg = new Limb(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, transform);
+        leftToes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+        rightToes = animator.GetBoneTransform(HumanBodyBones.RightToes);
         graph = PlayableGraph.Create("Campus Humanoid");
         graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
         mixer = AnimationMixerPlayable.Create(graph, Motions.Length);
@@ -234,7 +350,10 @@ public sealed class CampusAvatarRig : MonoBehaviour
         {
             var clip = AnimationClipPlayable.Create(graph, clips[i]);
             clip.SetApplyFootIK(i == 1 || i == 2);
+            if (i == 1 || i == 2) clip.SetSpeed(0.0);   // their time is driven by Locomote()
             graph.Connect(clip, 0, mixer, i);
+            if (i == 1) walkClip = clip;
+            if (i == 2) runClip = clip;
         }
         AnimationPlayableOutput.Create(graph, "Humanoid poses", animator).SetSourcePlayable(mixer);
         SetLocomotion(0f, 0f);
@@ -245,22 +364,52 @@ public sealed class CampusAvatarRig : MonoBehaviour
             animator.transform.Rotate(0f, 180f, 0f, Space.Self);
     }
 
+    // Older callers: 0..1 movement and 0 = walk / 1 = run
     public void SetLocomotion(float movement, float jog)
     {
-        if (scooter != null)
+        Locomote(movement, movement > 0.01f ? Mathf.Lerp(1.3f, 5f, jog) : 0f);
+    }
+
+    // movement: 0 = standing, 1 = moving (smoothed). groundSpeed: how fast the body travels, in m/s.
+    // Slow speeds use the walk cycle, ~4.5 m/s and up use the run cycle; both play at a matching cadence.
+    // runWeight: 0 = walk cycle, 1 = run cycle; leave it out to pick by speed.
+    public void Locomote(float movement, float groundSpeed, float runWeight = -1f)
+    {
+        if (scooter != null || seat != null)
         {
             scooter = null;
+            seat = null;
             transform.localPosition = Vector3.zero;
         }
+        float run = runWeight >= 0f ? Mathf.Clamp01(runWeight) : Mathf.InverseLerp(2.4f, 4.5f, groundSpeed);
         mixer.SetInputWeight(0, 1f - movement);
-        mixer.SetInputWeight(1, movement * (1f - jog));
-        mixer.SetInputWeight(2, movement * jog);
+        mixer.SetInputWeight(1, movement * (1f - run));
+        mixer.SetInputWeight(2, movement * run);
         mixer.SetInputWeight(3, 0f);
+
+        float walkRate = Mathf.Clamp(groundSpeed / WalkStride, WalkNativeRate * 0.8f, WalkNativeRate * 1.9f);
+        float runRate = Mathf.Clamp(groundSpeed / RunStride, RunNativeRate * 0.85f, RunNativeRate * 2.0f);
+        float rate = movement > 0.01f ? Mathf.Lerp(walkRate, runRate, run) : 0f;
+        stridePhase = Mathf.Repeat(stridePhase + rate * Time.deltaTime, 1f);
+        walkClip.SetTime(stridePhase * clips[1].length);
+        runClip.SetTime(stridePhase * clips[2].length);
+    }
+
+    // Sits on a chair: the sit pose, with the hips kept on the seat anchor.
+    public void SetSeated(Transform seatAnchor)
+    {
+        scooter = null;
+        seat = seatAnchor;
+        mixer.SetInputWeight(0, 0f);
+        mixer.SetInputWeight(1, 0f);
+        mixer.SetInputWeight(2, 0f);
+        mixer.SetInputWeight(3, 1f);
     }
 
     public void SetRiding(Transform mountedScooter)
     {
         scooter = mountedScooter;
+        seat = null;
         mixer.SetInputWeight(0, 0f);
         mixer.SetInputWeight(1, 0f);
         mixer.SetInputWeight(2, 0f);
@@ -269,7 +418,19 @@ public sealed class CampusAvatarRig : MonoBehaviour
 
     void LateUpdate()
     {
-        if (scooter == null) return;
+        if (seat != null)
+        {
+            transform.position += seat.position - hips.position;
+            return;
+        }
+        if (scooter == null)
+        {
+            // the clips walk slightly duck-footed: turn each leg about its own hip-ankle line
+            // so the knee and toes point the way the student is going
+            StraightenLeg(leftLeg, leftToes);
+            StraightenLeg(rightLeg, rightToes);
+            return;
+        }
         transform.position += scooter.TransformPoint(new Vector3(0f, 0.83f, -0.09f)) - hips.position;
         Vector3 lean = scooter.TransformDirection(new Vector3(0f, 0.84f, 0.56f));
         spine.rotation = Quaternion.FromToRotation(chest.position - spine.position, lean) * spine.rotation;
@@ -283,6 +444,19 @@ public sealed class CampusAvatarRig : MonoBehaviour
             scooter.right * (side * 0.55f) - scooter.up);
         BendLimb(leg, scooter.TransformPoint(new Vector3(side * 0.15f, 0.39f, 0.16f)), scooter.forward);
         leg.tip.rotation = scooter.rotation * leg.tipRestRotation;
+    }
+
+    void StraightenLeg(Limb leg, Transform toes)
+    {
+        if (toes == null) return;
+        Vector3 axis = leg.tip.position - leg.upper.position;
+        if (axis.sqrMagnitude < 0.0001f) return;
+        axis.Normalize();
+        Vector3 toe = Vector3.ProjectOnPlane(toes.position - leg.tip.position, axis);
+        Vector3 ahead = Vector3.ProjectOnPlane(transform.forward, axis);
+        if (toe.sqrMagnitude < 0.000001f || ahead.sqrMagnitude < 0.000001f) return;
+        float angle = Mathf.Clamp(Vector3.SignedAngle(toe, ahead, axis), -40f, 40f);
+        leg.upper.rotation = Quaternion.AngleAxis(angle * 0.9f, axis) * leg.upper.rotation;
     }
 
     static void BendLimb(Limb limb, Vector3 target, Vector3 bendDirection)

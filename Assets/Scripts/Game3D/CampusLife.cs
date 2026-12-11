@@ -174,6 +174,31 @@ public static class CampusEncounters
         return new Outcome { chance = chance, text = text, effect = effect };
     }
 
+    // Not part of the random deck: opened when an e-bike rider actually runs into you.
+    public static GameEvent EBikeCrash(bool reckless)
+    {
+        return new GameEvent
+        {
+            id = "enc_ebike_crash", title = "Hit by an E-bike!",
+            text = (reckless
+                       ? "An e-bike comes straight at you - the rider is staring at their phone! "
+                       : "An e-bike clips you from behind. ") +
+                   "You fall onto the pavement and scrape your knee. The rider gets off and keeps saying sorry.",
+            choices = new[]
+            {
+                C("Ask them to pay for your medicine", E(energy: -4),
+                    O(60, "They apologise again, give you NT$300 for the clinic and buy you a drink.", E(money: 300, mood: 2)),
+                    O(40, "\"Sorry, I'm late for class!\" They ride off before you can stop them.", E(mood: -6))),
+                C("Go to the Health Center (NT$150)", E(money: -150, energy: -2),
+                    O(100, "The nurse cleans and bandages your knee. It barely hurts now.", E(energy: 4, mood: 1))),
+                C("Report it to Campus Security", E(energy: -3),
+                    O(50, "The cameras caught the rider. They have to pay you NT$500 in compensation.", E(money: 500, mood: 5)),
+                    O(50, "Security takes a report, but the rider is never found.", E(mood: -3))),
+                C("Say it's fine and limp away", E(energy: -8, mood: -3))
+            }
+        };
+    }
+
     public static List<GameEvent> All()
     {
         return new List<GameEvent>

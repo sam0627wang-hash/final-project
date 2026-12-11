@@ -27,8 +27,8 @@ public partial class CampusWorld
         Box("Low entrance step", site, new Vector3(0f, 0.074f, 8.34f), new Vector3(10f, 0.148f, 0.65f), CampusStone, true);
         Portico(site, 13.2f, 7.1f, 5.1f, 4.2f, 4, CampusBrick);
         GabledRoof(site, "Library glass pediment", 6.4f, 4.2f, 1.7f, new Vector3(0f, 6.19f, 6.3f), CampusGlass, CampusRoof);
-        EntryGlass(site, 3.83f, 4.3f, 3.4f);
-        RegisterCampusPlace(site, Library, "圖書館", "進入圖書館", new Vector3(0f, 0f, 9.5f), 20f);
+        BuildLibraryInterior(site);   // walk-in interior, sliding doors (CampusLibrary.cs)
+        RegisterCampusPlace(site, Library, "圖書館", "找位子讀書", new Vector3(0f, 0f, -2.2f), 20f);
     }
 
     void BuildAdministration()

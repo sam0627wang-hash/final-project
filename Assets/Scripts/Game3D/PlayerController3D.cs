@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController3D : MonoBehaviour
 {
-    public float walkSpeed = 6f;
-    public float runSpeed = 10f;
+    public float walkSpeed = 2.3f;  // a brisk walk, same gait as the students around campus
+    public float runSpeed = 6f;     // Shift: run
     public float turnSpeed = 12f;
     public float gravity = -20f;
     public bool canMove = true;
@@ -37,6 +37,7 @@ public class PlayerController3D : MonoBehaviour
     float walkCycle;
     float moveBlend;      // 0 = standing, 1 = walking / running (smoothed)
     float runBlend;       // 0 = walking, 1 = running (smoothed)
+    float animSpeed;      // smoothed ground speed for the humanoid rig
     Transform animatedAvatar;
     CampusAvatarRig avatarRig;
     Transform hipL, hipR, shoulderL, shoulderR;
@@ -211,7 +212,9 @@ public class PlayerController3D : MonoBehaviour
 
         if (avatarRig != null)
         {
-            avatarRig.SetLocomotion(moveBlend, runBlend);
+            // speed up and slow down the step cadence with the actual movement speed
+            animSpeed = Mathf.Lerp(animSpeed, moving ? lastSpeed : 0f, k);
+            avatarRig.Locomote(moveBlend, Mathf.Max(animSpeed, moveBlend * 1.2f), runBlend);
             visual.localPosition = Vector3.zero;
             visual.localRotation = Quaternion.identity;
             return;

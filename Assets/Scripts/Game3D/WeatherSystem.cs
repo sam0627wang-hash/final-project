@@ -199,6 +199,8 @@ public class WeatherSystem : MonoBehaviour
     }
 
     // Hide the rain while the camera is somewhere indoors (the pool table)
+    public System.Action onLightning;   // for the thunder sound
+
     public void Suppress(bool hide)
     {
         suppressed = hide;
@@ -296,7 +298,11 @@ public class WeatherSystem : MonoBehaviour
         if (lightningTimer <= 0f)
         {
             lightningTimer = Random.Range(5f, 14f);
-            if (flashRoutine == null) flashRoutine = StartCoroutine(Flash());
+            if (flashRoutine == null)
+            {
+                flashRoutine = StartCoroutine(Flash());
+                onLightning?.Invoke();
+            }
         }
     }
 
