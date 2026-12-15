@@ -423,6 +423,7 @@ public partial class CampusWorld
 
                 var scooter = BuildScooter(root, scooterColors[(bay / 3 + block + (side > 0f ? 1 : 0)) % scooterColors.Length]);
                 scooter.root.name = "Parked scooter";
+                MakeParked(scooter);
                 scooter.root.SetPositionAndRotation(DaChiPoint(side * parkingCenter, distance),
                     Quaternion.Euler(0f, side * 88f + (bay % 3 - 1) * 4f, -5f));
             }

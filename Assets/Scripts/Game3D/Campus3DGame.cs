@@ -679,8 +679,8 @@ public class Campus3DGame : MonoBehaviour
         UpdateWeather();
         if (state != State.Walking) return;
 #if UNITY_EDITOR
-        // editor-only test key: F9 sends an e-bike straight at you
-        if (kb != null && kb.f9Key.wasPressedThisFrame) DebugEBikeCrash();
+        // editor-only demo keys (see DemoKeys): F1-F6 jump around / change things, F9 sends an e-bike at you
+        if (kb != null) DemoKeys(kb);
 #endif
         if (!player.riding)
         {
@@ -1432,8 +1432,19 @@ public class Campus3DGame : MonoBehaviour
     // tells the music / ambience / footsteps what is going on
     void UpdateAudio()
     {
-        if (gameAudio == null || player == null) return;
         var kb = Keyboard.current;
+#if UNITY_EDITOR
+        // editor-only: F12 saves a screenshot of the game view to <project>/Screenshots
+        if (kb != null && kb.f12Key.wasPressedThisFrame)
+        {
+            string folder = System.IO.Path.Combine(Application.dataPath, "..", "Screenshots");
+            System.IO.Directory.CreateDirectory(folder);
+            string file = System.IO.Path.Combine(folder, "shot_" + System.DateTime.Now.ToString("HHmmss") + ".png");
+            ScreenCapture.CaptureScreenshot(file);
+            Debug.Log("Screenshot saved: " + file);
+        }
+#endif
+        if (gameAudio == null || player == null) return;
         if (kb != null && kb.mKey.wasPressedThisFrame && state != State.Customize)
         {
             gameAudio.musicOn = !gameAudio.musicOn;
@@ -2108,6 +2119,64 @@ public class Campus3DGame : MonoBehaviour
     }
 
     // Right-click the Campus3DGame component in the Inspector while playing:
+#if UNITY_EDITOR
+    // Shortcuts for presenting the game live. They exist only in the Unity editor, never in a build.
+    //   F1 library entrance   F2 fountain plaza   F3 billiards hall   F4 Da Chi Street
+    //   F5 storm on / off     F6 end the month now (ending screen)   F9 e-bike crash   F12 screenshot
+    void DemoKeys(Keyboard kb)
+    {
+        if (kb.f9Key.wasPressedThisFrame) DebugEBikeCrash();
+        if (kb.f11Key.wasPressedThisFrame) StartCoroutine(BurstCapture());
+        if (kb.f5Key.wasPressedThisFrame)
+        {
+            bool stormy = weather != null && weather.Today == WeatherSystem.Kind.Storm;
+            if (stormy) DebugSunny(); else DebugStorm();
+            ShowToast(stormy ? "Demo: clear weather" : "Demo: storm");
+        }
+        if (kb.f6Key.wasPressedThisFrame) DebugEndMonth();
+        if (player == null || player.riding) return;
+        if (kb.f1Key.wasPressedThisFrame)
+            DemoJump(CampusWorld.FountainPosition + new Vector3(-18f, 0.6f, 2f), -90f, "Library");
+        if (kb.f2Key.wasPressedThisFrame)
+            DemoJump(CampusWorld.FountainPosition + new Vector3(0f, 0.6f, -10f), 0f, "Fountain plaza");
+        if (kb.f3Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Billiards, "Billiards hall");
+        if (kb.f4Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Qilixiang, "Da Chi Street");
+    }
+
+    // F11: after a 1.2 s pause, saves 12 screenshots 0.07 s apart (for checking an animation frame by frame)
+    System.Collections.IEnumerator BurstCapture()
+    {
+        string folder = System.IO.Path.Combine(Application.dataPath, "..", "Screenshots");
+        System.IO.Directory.CreateDirectory(folder);
+        string stamp = System.DateTime.Now.ToString("HHmmss");
+        yield return new WaitForSecondsRealtime(1.2f);
+        for (int i = 0; i < 12; i++)
+        {
+            ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(folder, "burst_" + stamp + "_" + i.ToString("00") + ".png"));
+            yield return new WaitForSecondsRealtime(0.07f);
+        }
+        Debug.Log("Burst saved: burst_" + stamp + "_00..11");
+    }
+
+    void DemoJumpTo(string placeId, string label)
+    {
+        var place = world.Get(placeId);
+        if (place == null) { ShowToast("Demo: " + label + " not found"); return; }
+        Vector3 toBuilding = place.transform.position - place.door;
+        toBuilding.y = 0f;
+        float yaw = toBuilding.sqrMagnitude > 0.01f ? Quaternion.LookRotation(toBuilding).eulerAngles.y : player.transform.eulerAngles.y;
+        DemoJump(place.door + Vector3.up * 0.6f, yaw, label);
+    }
+
+    void DemoJump(Vector3 position, float yaw, string label)
+    {
+        if (state != State.Walking) return;
+        player.Teleport(position, yaw);
+        if (cameraFollow != null) cameraFollow.SnapToTarget();
+        ShowToast("Demo: " + label);
+    }
+#endif
+
     [ContextMenu("Debug: Make It Storm")]
     void DebugStorm()
     {

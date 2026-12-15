@@ -5,6 +5,16 @@ using UnityEngine;
 // Path helpers for the background crowd (they reuse the walk graph built in CampusNavigation.cs).
 public partial class CampusWorld
 {
+    // A parked scooter you can't walk or ride through. On "Ignore Raycast" so the camera doesn't bump
+    // into it and e-bike riders' ground checks don't land on its seat; the player still collides with it.
+    public static void MakeParked(ScooterModel scooter)
+    {
+        var box = scooter.root.gameObject.AddComponent<BoxCollider>();
+        box.center = new Vector3(0f, 0.55f, -0.02f);
+        box.size = new Vector3(0.55f, 1.1f, 1.8f);
+        scooter.root.gameObject.layer = 2;
+    }
+
     // The next point to head for on the way from 'from' to 'to': 'to' itself if the way is clear,
     // otherwise the first building corner of the shortest way around.
     public Vector3 CrowdStep(Vector3 from, Vector3 to)

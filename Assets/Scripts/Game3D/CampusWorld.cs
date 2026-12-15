@@ -564,6 +564,7 @@ public partial class CampusWorld
             var display = BuildScooter(root, new Color[] { new Color(0.9f, 0.2f, 0.2f), new Color(0.2f, 0.45f, 0.85f), new Color(0.95f, 0.95f, 0.92f) }[i]);
             display.root.position = DaChiPoint(13.55f, scooterShopDistance + 0.25f - i * 1.2f);
             display.root.rotation = Quaternion.Euler(0f, -115f, 0f);
+            MakeParked(display);
         }
         BuildGasStation(DaChiPoint(-DaChiShopLine, 179f));
 

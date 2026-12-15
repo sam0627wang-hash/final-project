@@ -81,6 +81,7 @@ public partial class CampusWorld
             float yaw = (row % 2 == 0 ? 180f : 0f) + (bay % 3 - 1) * 4f;
             var scooter = BuildScooter(root, paints[(bay + row * 2) % paints.Length]);
             scooter.root.name = "Gate parking scooter";
+            MakeParked(scooter);
             scooter.root.SetPositionAndRotation(new Vector3(firstBay + (bay + 0.5f) * pitch, 0.054f, z),
                 Quaternion.Euler(0f, yaw, -5f));
         }

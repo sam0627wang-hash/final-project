@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController3D : MonoBehaviour
 {
-    public float walkSpeed = 2.3f;  // a brisk walk, same gait as the students around campus
-    public float runSpeed = 6f;     // Shift: run
+    public float walkSpeed = 1.6f;  // a real walking pace (people walk about 1.3-1.6 m/s), same as the students on campus
+    public float runSpeed = 3.4f;   // Shift: a jog
     public float turnSpeed = 12f;
     public float gravity = -20f;
     public bool canMove = true;
@@ -214,6 +214,8 @@ public class PlayerController3D : MonoBehaviour
         {
             // speed up and slow down the step cadence with the actual movement speed
             animSpeed = Mathf.Lerp(animSpeed, moving ? lastSpeed : 0f, k);
+            // the full run cycle (keeps its bounce and rhythm); the rig shortens its stride and straightens
+            // the upper body so it reads as a jog rather than a sprint
             avatarRig.Locomote(moveBlend, Mathf.Max(animSpeed, moveBlend * 1.2f), runBlend);
             visual.localPosition = Vector3.zero;
             visual.localRotation = Quaternion.identity;
