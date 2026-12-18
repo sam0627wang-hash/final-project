@@ -557,11 +557,11 @@ public partial class CampusWorld
             new Color(0.85f, 0.75f, 0.65f), new Color(0.4f, 0.3f, 0.25f));
 
         const float scooterShopDistance = 151f;
-        AddBuilding(ScooterShop, "Scooter Shop", "Enter the Scooter Shop", DaChiPoint(DaChiShopLine, scooterShopDistance - 2f), Vector3.left, 9, 8, 5,
+        AddBuilding(ScooterShop, "E-bike Shop", "Enter the E-bike Shop", DaChiPoint(DaChiShopLine, scooterShopDistance - 2f), Vector3.left, 9, 8, 5,
             new Color(0.9f, 0.9f, 0.92f), new Color(0.85f, 0.2f, 0.15f));
-        for (int i = 0; i < 3; i++)   // scooters for sale out front
+        for (int i = 0; i < 3; i++)   // e-bikes for sale out front
         {
-            var display = BuildScooter(root, new Color[] { new Color(0.9f, 0.2f, 0.2f), new Color(0.2f, 0.45f, 0.85f), new Color(0.95f, 0.95f, 0.92f) }[i]);
+            var display = BuildEBikeModel(root, new Color[] { new Color(0.9f, 0.2f, 0.2f), new Color(0.2f, 0.45f, 0.85f), new Color(0.95f, 0.95f, 0.92f) }[i]);
             display.root.position = DaChiPoint(13.55f, scooterShopDistance + 0.25f - i * 1.2f);
             display.root.rotation = Quaternion.Euler(0f, -115f, 0f);
             MakeParked(display);
@@ -1023,7 +1023,7 @@ public partial class CampusWorld
     // a small gas station: a kiosk, a canopy and two pumps
     void BuildGasStation(Vector3 pos)
     {
-        AddBuilding(GasStation, "Gas Station", "Refuel your scooter", pos + new Vector3(-6f, 0f, 0f), Vector3.right, 7, 5, 3.8f,
+        AddBuilding(GasStation, "Charging Station", "Charge your e-bike", pos + new Vector3(-6f, 0f, 0f), Vector3.right, 7, 5, 3.8f,
             new Color(0.95f, 0.95f, 0.95f), new Color(0.1f, 0.45f, 0.75f));
         Color pillar = new Color(0.85f, 0.85f, 0.85f);
         Box("Canopy", root, pos + new Vector3(1f, 4.2f, 0f), new Vector3(7f, 0.4f, 8f), new Color(0.1f, 0.45f, 0.75f), true);
@@ -1044,6 +1044,17 @@ public partial class CampusWorld
     {
         public Transform root;
         public Transform[] wheels;
+    }
+
+    // The e-bike the player buys (and the ones on display at the shop): the same city e-bike the
+    // students ride, wrapped so the game can treat it like any rideable vehicle.
+    public static ScooterModel BuildEBikeModel(Transform parent, Color paint)
+    {
+        var go = new GameObject("E-bike");
+        go.transform.SetParent(parent, false);
+        var frame = new GameObject("Frame").transform;
+        frame.SetParent(go.transform, false);
+        return new ScooterModel { root = go.transform, wheels = CampusCrowd.BuildEBike(frame, paint) };
     }
 
     // A small scooter facing +Z. The rider sits on the seat at about 0.78 m.

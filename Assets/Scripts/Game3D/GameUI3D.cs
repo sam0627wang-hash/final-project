@@ -237,7 +237,7 @@ public class GameUI3D
 
         // controls hint (bottom left)
         var help = Text(hudRoot.transform, "Controls",
-            "WASD: move (scooter: W gas, S brake, A/D steer)    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: scooter    Tab: phone",
+            "WASD: move    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: ride    B: e-bike    Tab: phone",
             21f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.BottomLeft, FontStyles.Normal);
         var hrt = help.rectTransform;
         hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0f);

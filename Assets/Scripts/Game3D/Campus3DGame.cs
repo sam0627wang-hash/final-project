@@ -130,7 +130,6 @@ public class Campus3DGame : MonoBehaviour
     public int maxPoolHours = 4;
     bool playedPoolToday;
     bool rodeHomeToday;   // commuter: already took the evening bus home today
-    bool walkingToDormTonight;
 
     // scooter
     public int scooterPrice = 6000;
@@ -140,6 +139,12 @@ public class Campus3DGame : MonoBehaviour
     bool hasScooter;
     float fuel = 100f;
     CampusWorld.ScooterModel scooter;
+    // a free e-bike the player can call with one key (B): no fuel, quick to get around (demo)
+    Transform ebike;
+    Transform[] ebikeWheels;
+    bool ridingEBike;
+    float scooterTopSpeed = -1f;
+    const float EBikeTopSpeed = 16f;  // as fast as the scooter (Shift: x1.3), handy for getting around in a demo
     Vector3 lastRidePos;
     float plazaTimer, fineCooldown;
     bool warnedPlaza;
@@ -413,7 +418,6 @@ public class Campus3DGame : MonoBehaviour
         if (morningFare > 0) moneyReason = "Bus to campus";
         stats.Apply(new Effect { energy = -profile.dailyEnergyCost, money = -morningFare });
         rodeHomeToday = false;
-        walkingToDormTonight = false;
 
         if (sfx != null) sfx.Morning();   // the campus bell: a new day
 
@@ -570,8 +574,9 @@ public class Campus3DGame : MonoBehaviour
         }
         else if (ph.kind == "sleep")
         {
-            if (!walkingToDormTonight) set.Add(world.Get(CampusWorld.Home));
-            if (profile.busFare > 0) set.Add(world.Get(CampusWorld.Dormitory));
+            // each character sleeps at their own home: the bus stop (commuter), the rented apartment
+            // outside the gate (renter) or the dorm (working student)
+            set.Add(world.Get(CampusWorld.Home));
         }
         return set;
     }
@@ -628,12 +633,12 @@ public class Campus3DGame : MonoBehaviour
         }
         else
         {
-            if (walkingToDormTonight)
-                text = "<b>步行回宿舍</b>\n跟著黃色標記走到大學部宿舍，到了再睡覺。";
-            else if (profile.busFare > 0)
-                text = "<b>夜間休息</b>\n到公車站搭車回家，或步行到大學部宿舍睡覺。";
+            if (profile.busFare > 0)
+                text = "<b>It's getting late.</b>\nTake the bus home and get some sleep.";
+            else if (profile.id == "renter")
+                text = "<b>It's getting late.</b>\nHead back to your apartment and get some sleep.";
             else
-                text = "<b>It's getting late.</b>\nGo home and get some sleep.";
+                text = "<b>It's getting late.</b>\nHead back to the dorm and get some sleep.";
         }
 
         ui.objectiveText.text = text;
@@ -665,13 +670,18 @@ public class Campus3DGame : MonoBehaviour
             return;
         }
 
-        if (state != State.Walking || ui.phone.IsOpen)
+        if (state != State.Walking)
         {
             if (ui != null && ui.promptRoot.activeSelf) ui.promptRoot.SetActive(false);
             if (guideArrow != null && guideArrow.gameObject.activeSelf) guideArrow.gameObject.SetActive(false);
-            if (state != State.Walking && ui.phone.IsOpen) ui.phone.Close();
+            if (ui.phone.IsOpen) ui.phone.Close();
             return;
         }
+
+        // with the phone out you can still walk and ride, but E / F / B and the demo keys wait until it's put away
+        bool phoneOut = ui.phone.IsOpen;
+        if (phoneOut) player.canMove = true;
+        if (phoneOut) kb = null;
 
         Vector3 pos = player.transform.position;
         UpdateScooter(pos, kb);
@@ -745,14 +755,14 @@ public class Campus3DGame : MonoBehaviour
 
         if (near.id == CampusWorld.ScooterShop)
         {
-            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + (hasScooter ? "" : "  (used scooter NT$" + scooterPrice + ")"));
+            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + (hasScooter ? "" : "  (e-bike NT$" + scooterPrice + ")"));
             if (pressE) OfferScooter();
             return;
         }
 
         if (near.id == CampusWorld.GasStation)
         {
-            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + (hasScooter ? "  (fuel " + Mathf.RoundToInt(fuel) + "%)" : ""));
+            ShowPrompt(near, "<color=#FFD84D>[E]</color>  " + near.NearbyName + (hasScooter ? "  (battery " + Mathf.RoundToInt(fuel) + "%)" : ""));
             if (pressE) OfferGas();
             return;
         }
@@ -804,8 +814,7 @@ public class Campus3DGame : MonoBehaviour
         }
         else
         {
-            ui.phone.Open();
-            player.canMove = false;
+            ui.phone.Open();   // you can keep walking (or riding) with the phone out
             if (sfx != null) sfx.PhoneOpen();
         }
     }
@@ -911,7 +920,7 @@ public class Campus3DGame : MonoBehaviour
         sb.Append("<size=88%><color=#5A6270>").Append(weather.Tip(weather.Tomorrow)).Append("</color></size>\n\n");
         sb.Append("<b>Rain gear</b>\n");
         sb.Append("Umbrella: ").Append(GearState(hasUmbrella, umbrellaOrdered)).Append("\n");
-        sb.Append("Raincoat: ").Append(GearState(hasRaincoat, raincoatOrdered)).Append("  <size=85%><color=#8A90A0>(for the scooter)</color></size>");
+        sb.Append("Raincoat: ").Append(GearState(hasRaincoat, raincoatOrdered)).Append("  <size=85%><color=#8A90A0>(for the e-bike)</color></size>");
         if (wetness >= 1f) sb.Append("\n<color=#1A73C8>You are ").Append(Mathf.RoundToInt(wetness)).Append("% wet.</color>");
         snap.weatherText = sb.ToString();
         snap.canOrderUmbrella = !hasUmbrella && !umbrellaOrdered;
@@ -1038,21 +1047,40 @@ public class Campus3DGame : MonoBehaviour
 
     void UpdateScooter(Vector3 pos, Keyboard kb)
     {
-        if (hasScooter)
-            ui.scooterHud.text = "Scooter  <color=" + (fuel < 20f ? "#FF6B6B" : "#FFD84D") + ">Fuel " + Mathf.RoundToInt(fuel) + "%</color>" +
-                                 (player.riding ? "   <size=80%>W gas  S brake  A/D steer  Shift boost  [F] get off</size>" : "   <size=80%>[F] ride (stand next to it)</size>");
-        else if (ui.scooterHud.text != "") ui.scooterHud.text = "";
+        if (player.riding && ridingEBike)
+            ui.scooterHud.text = "E-bike  <size=80%>W pedal  A/D steer  [F] get off</size>";
+        else if (hasScooter)
+            ui.scooterHud.text = "E-bike  <color=" + (fuel < 20f ? "#FF6B6B" : "#FFD84D") + ">Battery " + Mathf.RoundToInt(fuel) + "%</color>" +
+                                 (player.riding ? "   <size=80%>W pedal  A/D steer  [F] get off</size>" : "   <size=80%>[F] ride   [B] bring it here</size>");
+        else
+            ui.scooterHud.text = "<size=80%>[B] call e-bike" + (ebike != null ? "   [F] ride" : "") + "</size>";
+
+        if (kb != null && kb.bKey.wasPressedThisFrame) CallEBike();
 
         if (kb != null && kb.fKey.wasPressedThisFrame)
         {
+            bool nearScooter = hasScooter && scooter != null && (scooter.root.position - pos).sqrMagnitude < 3f * 3f;
+            bool nearEBike = ebike != null && (ebike.position - pos).sqrMagnitude < 3f * 3f;
             if (player.riding) Dismount();
-            else if (!hasScooter) ShowToast("You don't have a scooter. Buy one at the Scooter Shop on Da Chi Street.");
-            else if (fuel <= 0f) ShowToast("Out of fuel! Go to the Gas Station.");
-            else if (scooter != null && (scooter.root.position - pos).sqrMagnitude < 3f * 3f) Mount();
-            else ShowToast("Your scooter is parked " + NearestPlaceName(scooter.root.position) + ".");
+            else if (nearScooter && fuel > 0f && (!nearEBike || (scooter.root.position - pos).sqrMagnitude <= (ebike.position - pos).sqrMagnitude)) Mount();
+            else if (nearEBike) MountEBike();
+            else if (nearScooter) ShowToast("Battery is flat! Charge it at the Charging Station on Da Chi Street.");
+            else if (hasScooter && scooter != null) ShowToast("Your e-bike is parked " + NearestPlaceName(scooter.root.position) + ".   (Press B to bring it here.)");
+            else ShowToast("Press B to call an e-bike, or buy your own at the E-bike Shop on Da Chi Street.");
         }
 
         if (!player.riding) { lastRidePos = pos; return; }
+        if (ridingEBike)
+        {
+            // no fuel to burn; still counts toward the road trip
+            Vector3 step = pos - lastRidePos;
+            step.y = 0f;
+            lastRidePos = pos;
+            float before = run.metersRidden;
+            run.metersRidden += step.magnitude;
+            if (before < 3000f && run.metersRidden >= 3000f) Unlock("road_trip");
+            return;
+        }
 
         // fuel
         Vector3 d = pos - lastRidePos;
@@ -1065,7 +1093,7 @@ public class Campus3DGame : MonoBehaviour
         if (fuel <= 0f)
         {
             Dismount();
-            ShowToast("Out of fuel! Go to the Gas Station to refill.");
+            ShowToast("Battery is flat! Charge it at the Charging Station on Da Chi Street.");
             return;
         }
 
@@ -1084,7 +1112,7 @@ public class Campus3DGame : MonoBehaviour
                     moneyReason = "Fine: riding on the plaza";
                     stats.Apply(new Effect { money = -plazaFine, mood = -3 });
                     RefreshUI();
-                    Msg("Campus Security", "You were fined NT$" + plazaFine + " for riding a scooter on the Fountain Plaza.", new Color(0.3f, 0.3f, 0.35f));
+                    Msg("Campus Security", "You were fined NT$" + plazaFine + " for riding an e-bike on the Fountain Plaza.", new Color(0.3f, 0.3f, 0.35f));
                     Unlock("outlaw");
                     string fail = stats.CheckFail();
                     if (fail != null) ShowEnding(fail);
@@ -1100,13 +1128,63 @@ public class Campus3DGame : MonoBehaviour
 
     void Mount()
     {
+        SetTopSpeed(false);
         player.StartRiding(scooter.root, scooter.wheels);
         lastRidePos = player.transform.position;
+    }
+
+    void MountEBike()
+    {
+        SetTopSpeed(true);
+        player.StartRiding(ebike, ebikeWheels);
+        ridingEBike = true;
+        lastRidePos = player.transform.position;
+    }
+
+    void SetTopSpeed(bool eBike)
+    {
+        if (scooterTopSpeed < 0f) scooterTopSpeed = player.rideSpeed;
+        player.rideSpeed = eBike ? EBikeTopSpeed : scooterTopSpeed;
+    }
+
+    // B: an e-bike rolls up next to you, ready to ride (the same one each time; it is free)
+    void CallEBike()
+    {
+        if (player.riding) { ShowToast("Get off first, then press B."); return; }
+        if (indoors) { ShowToast("You can't call an e-bike indoors."); return; }
+        Transform me0 = player.transform;
+        if (hasScooter && scooter != null)
+        {
+            // you own one: it comes to you
+            scooter.root.SetParent(null, true);
+            scooter.root.position = me0.position + me0.right * 1.1f + me0.forward * 0.3f;
+            scooter.root.rotation = Quaternion.Euler(0f, me0.eulerAngles.y, -6f);
+            if (sfx != null) sfx.Click();
+            ShowToast("Your e-bike is here! Press F to ride.");
+            return;
+        }
+        if (ebike == null)
+        {
+            ebike = new GameObject("My e-bike").transform;
+            var frame = new GameObject("Frame").transform;   // StartRiding parents the root under the player
+            frame.SetParent(ebike, false);
+            ebikeWheels = CampusCrowd.BuildEBike(frame, appearance.ShirtColor);
+        }
+        ebike.SetParent(null, true);
+        Transform me = player.transform;
+        Vector3 spot = me.position + me.right * 1.1f + me.forward * 0.3f;
+        if (Physics.Raycast(spot + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 4f, ~0, QueryTriggerInteraction.Ignore))
+            spot.y = hit.point.y;
+        ebike.position = spot;
+        ebike.rotation = Quaternion.Euler(0f, me.eulerAngles.y, -6f);   // on its kickstand
+        if (sfx != null) sfx.Click();
+        ShowToast("Your e-bike is here! Press F to ride.");
     }
 
     void Dismount()
     {
         if (!player.riding) return;
+        ridingEBike = false;
         var t = player.StopRiding();
         if (t == null) return;
         t.SetParent(null, true);
@@ -1117,8 +1195,8 @@ public class Campus3DGame : MonoBehaviour
     // every morning the scooter is parked next to your home
     void ParkScooterAtHome(Place overnightDorm)
     {
+        Dismount();   // off the scooter or the e-bike for the night
         if (!hasScooter || scooter == null) return;
-        Dismount();
         Quaternion r = overnightDorm == null
             ? Quaternion.Euler(0f, world.spawnYaw, 0f)
             : overnightDorm.transform.rotation;
@@ -1131,6 +1209,9 @@ public class Campus3DGame : MonoBehaviour
     void RemoveScooter()
     {
         if (player.riding) player.StopRiding();
+        ridingEBike = false;
+        if (ebike != null) Destroy(ebike.gameObject);
+        ebike = null;
         if (scooter != null) Destroy(scooter.root.gameObject);
         scooter = null;
         hasScooter = false;
@@ -1142,7 +1223,7 @@ public class Campus3DGame : MonoBehaviour
     {
         if (hasScooter)
         {
-            ui.cardUI.ShowResult("Scooter Shop", "\"Your scooter is running fine. Ride safe, and remember: no riding on the plaza!\"", CloseCard);
+            ui.cardUI.ShowResult("E-bike Shop", "\"Your e-bike is running fine. Ride safe, and remember: no riding on the plaza!\"", CloseCard);
             state = State.Card;
             player.canMove = false;
             return;
@@ -1158,8 +1239,8 @@ public class Campus3DGame : MonoBehaviour
         var ev = new GameEvent
         {
             id = "scooter_shop",
-            title = "Scooter Shop",
-            text = "A used 125cc scooter, full tank, NT$" + scooterPrice + ".\nPress F to ride once you have it. Refuel at the Gas Station." +
+            title = "E-bike Shop",
+            text = "A city e-bike, fully charged, NT$" + scooterPrice + ".\nPress F to ride once you have it, B to bring it to you. Charge it at the Charging Station." +
                    (canAfford ? "" : "\n\n<color=#C62828>You can't afford it right now.</color>"),
             choices = canAfford ? new[] { buy, leave } : new[] { leave }
         };
@@ -1168,17 +1249,18 @@ public class Campus3DGame : MonoBehaviour
             CloseCard();
             if (c != buy) return;
             if (sfx != null) sfx.Click();
-            moneyReason = "Used scooter";
+            moneyReason = "E-bike";
             stats.Apply(c.effect);
             RefreshUI();
             hasScooter = true;
             Unlock("rider");
             fuel = 100f;
-            scooter = CampusWorld.BuildScooter(null, appearance.ShirtColor);
+            scooter = CampusWorld.BuildEBikeModel(null, appearance.ShirtColor);
+            if (ebike != null) { Destroy(ebike.gameObject); ebike = null; }   // your own e-bike replaces the free one
             scooter.root.position = player.transform.position + player.transform.right * 1.2f;
             scooter.root.rotation = Quaternion.Euler(0f, player.transform.eulerAngles.y, -6f);
-            ShowToast("You bought a scooter! Press F next to it to ride.");
-            Msg("Scooter Shop", "Thanks for your purchase! The Gas Station is farther down Da Chi Street, away from the main gate.", new Color(0.85f, 0.2f, 0.15f));
+            ShowToast("You bought an e-bike! Press F next to it to ride.");
+            Msg("E-bike Shop", "Thanks for your purchase! The Charging Station is farther down Da Chi Street, away from the main gate.", new Color(0.85f, 0.2f, 0.15f));
         });
     }
 
@@ -1186,26 +1268,26 @@ public class Campus3DGame : MonoBehaviour
     {
         if (!hasScooter)
         {
-            ui.cardUI.ShowResult("Gas Station", "You don't have a scooter. The Scooter Shop is up the street toward the main gate.", CloseCard);
+            ui.cardUI.ShowResult("Charging Station", "You don't have an e-bike. The E-bike Shop is up the street toward the main gate.", CloseCard);
             state = State.Card;
             player.canMove = false;
             return;
         }
         if (fuel >= 99f)
         {
-            ui.cardUI.ShowResult("Gas Station", "Your tank is already full.", CloseCard);
+            ui.cardUI.ShowResult("Charging Station", "Your battery is already full.", CloseCard);
             state = State.Card;
             player.canMove = false;
             return;
         }
         int cost = Mathf.CeilToInt((100f - fuel) * gasPricePerPercent);
-        var fill = new Choice { label = "Fill up (NT$" + cost + ")", effect = new Effect { money = -cost } };
+        var fill = new Choice { label = "Charge it (NT$" + cost + ")", effect = new Effect { money = -cost } };
         var leave = new Choice { label = "Leave", effect = new Effect() };
         var ev = new GameEvent
         {
             id = "gas",
-            title = "Gas Station",
-            text = "Fuel: " + Mathf.RoundToInt(fuel) + "%." + (player.riding ? "" : "\n(If your scooter ran dry somewhere, the station will send someone to fill it up.)"),
+            title = "Charging Station",
+            text = "Battery: " + Mathf.RoundToInt(fuel) + "%." + (player.riding ? "" : "\n(If your e-bike ran flat somewhere, the station will send someone to charge it.)"),
             choices = new[] { fill, leave }
         };
         OpenCard(ev, c =>
@@ -1213,11 +1295,11 @@ public class Campus3DGame : MonoBehaviour
             CloseCard();
             if (c != fill) return;
             if (sfx != null) sfx.Click();
-            moneyReason = "Gas";
+            moneyReason = "Charging";
             stats.Apply(c.effect);
             fuel = 100f;
             RefreshUI();
-            ShowToast("Tank full!");
+            ShowToast("Fully charged!");
             string fail = stats.CheckFail();
             if (fail != null) ShowEnding(fail);
         });
@@ -1390,30 +1472,24 @@ public class Campus3DGame : MonoBehaviour
     void OfferSleep(Place place)
     {
         bool atBusStop = place.id == CampusWorld.BusStop;
-        bool atDorm = place.id == CampusWorld.Dormitory;
         int fare = atBusStop && !rodeHomeToday ? profile.busFare : 0;
-        string busLabel = fare > 0 ? "搭公車回家睡覺 · NT$" + fare : "回家睡覺";
-        var sleep = new Choice { label = atBusStop ? busLabel : "睡覺", effect = new Effect { money = -fare } };
-        var walk = new Choice { label = "步行回宿舍", effect = new Effect() };
-        var stay = new Choice { label = "等一下", effect = new Effect() };
+        string label = fare > 0 ? "Take the bus home and sleep\n<size=68%>NT$" + fare + "</size>"
+                     : profile.busFare > 0 ? "Go home and sleep"
+                     : profile.id == "renter" ? "Sleep at the apartment" : "Sleep in the dorm";
+        var sleep = new Choice { label = label, effect = new Effect { money = -fare } };
+        var stay = new Choice { label = "Not yet", effect = new Effect() };
         var ev = new GameEvent
         {
             id = "sleep",
             title = place.displayName,
-            text = (atBusStop ? "要回家睡覺，還是步行到大學部宿舍？" : "要休息並開始下一天嗎？")
-                   + "\n" + Milestones.Countdown(day + 1, totalDays),
-            choices = atBusStop ? new[] { sleep, walk, stay } : new[] { sleep, stay }
+            text = profile.busFare > 0 ? "The last buses are leaving. Head home and get some sleep?"
+                     : profile.id == "renter" ? "Back at your apartment. Get some rest and start the next day?"
+                                              : "Back at the dorm. Get some rest and start the next day?",
+            choices = new[] { sleep, stay }
         };
         OpenCard(ev, choice =>
         {
             CloseCard();
-            if (choice == walk)
-            {
-                walkingToDormTonight = true;
-                UpdateHighlights();
-                UpdateObjective();
-                return;
-            }
             if (choice != sleep) return;
 
             if (sfx != null) sfx.Click();
@@ -1425,7 +1501,7 @@ public class Campus3DGame : MonoBehaviour
                 string fail = stats.CheckFail();
                 if (fail != null) { ShowEnding(fail); return; }
             }
-            NextDay(stayedAtDorm: atDorm);
+            NextDay();
         }, false);
     }
 
@@ -1996,7 +2072,7 @@ public class Campus3DGame : MonoBehaviour
         {
             raincoatOrdered = false;
             hasRaincoat = true;
-            Msg("Shopee", "Your raincoat was delivered! You'll wear it on the scooter when it rains.", ShopColor);
+            Msg("Shopee", "Your raincoat was delivered! You'll wear it on the e-bike when it rains.", ShopColor);
         }
     }
 

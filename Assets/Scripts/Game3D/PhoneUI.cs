@@ -195,7 +195,7 @@ public class PhoneUI : MonoBehaviour
         Anchor(appsHeading.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -21f), new Vector2(-50f, 44f));
 
-        string[] names = { "Messages", "Map", "Wallet", "Friends", "Schedule", "Scooter", "Weather", "Awards" };
+        string[] names = { "Messages", "Map", "Wallet", "Friends", "Schedule", "E-bike", "Weather", "Awards" };
         Color[] colors =
         {
             ChatAccent, new Color(0.18f, 0.36f, 0.64f), new Color(0.53f, 0.35f, 0.12f),
@@ -288,8 +288,8 @@ public class PhoneUI : MonoBehaviour
 
     void BuildScooterApp()
     {
-        var page = AppPage("Scooter");
-        var fuelLabel = Txt(page, "Fuel", 24f, Ink, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+        var page = AppPage("E-bike");
+        var fuelLabel = Txt(page, "Battery", 24f, Ink, TextAlignmentOptions.TopLeft, FontStyles.Bold);
         Anchor(fuelLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(-44f, 34f));
         var bg = Img(page, "FuelBg", new Color(0.85f, 0.86f, 0.9f));
         Anchor(bg.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -58f), new Vector2(-44f, 34f));
@@ -372,7 +372,7 @@ public class PhoneUI : MonoBehaviour
 
         AddMapLegend(page, -132f, "你的位置", MapPlayer);
         AddMapLegend(page, 0f, "目前目標", MapTarget);
-        AddMapLegend(page, 132f, "停放機車", MapScooter);
+        AddMapLegend(page, 132f, "Parked e-bike", MapScooter);
         var hint = Txt(page, "點選地標查看名稱與距離", 17f, Soft, TextAlignmentOptions.Center, FontStyles.Normal);
         Anchor(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -MapHeight - 178f), new Vector2(MapWidth, 31f));
@@ -462,7 +462,7 @@ public class PhoneUI : MonoBehaviour
             case "Wallet": FillWallet(); break;
             case "Friends": FillFriends(); break;
             case "Schedule": FillSchedule(); break;
-            case "Scooter": FillScooter(); break;
+            case "E-bike": FillScooter(); break;
             case "Weather": FillWeather(); break;
             case "Awards":
                 if (awardsDirty) { FillAwards(); awardsDirty = false; }
@@ -675,14 +675,14 @@ public class PhoneUI : MonoBehaviour
         if (!data.hasScooter)
         {
             fuelFill.rectTransform.anchorMax = new Vector2(0f, 1f);
-            scooterText.text = "<b>You don't have a scooter yet.</b>\n\nBuy a used one at the <b>Scooter Shop</b> down Da Chi Street, outside the main gate.\n\n" +
-                               "A scooter is much faster than walking. Fill up at the <b>Gas Station</b> farther down the street.";
+            scooterText.text = "<b>You don't have an e-bike yet.</b>\n\nBuy one at the <b>E-bike Shop</b> down Da Chi Street, outside the main gate.\n\n" +
+                               "An e-bike is much faster than walking. Charge it at the <b>Charging Station</b> farther down the street.\n\n<color=#8A90A0>No e-bike? Press B to call a free one.</color>";
             return;
         }
-        scooterText.text = "<b>Fuel: " + Mathf.RoundToInt(data.fuel) + "%</b>\n\n" +
+        scooterText.text = "<b>Battery: " + Mathf.RoundToInt(data.fuel) + "%</b>\n\n" +
                            (data.riding ? "You are riding it now.\n<color=#8A90A0>Press F to get off.</color>" : "Parked: " + data.scooterWhere + "\n<color=#8A90A0>Walk up to it and press F to ride.</color>") +
-                           "\n\nW: gas   S: brake / reverse   A / D: steer\nShift: full throttle   Space: hard brake\n<color=#C62828>No riding on the Fountain Plaza - campus security hands out fines!</color>" +
-                           (data.fuel < 20f ? "\n\n<b><color=#C62828>Low fuel! Go to the Gas Station.</color></b>" : "");
+                           "\n\nW: pedal   S: brake / reverse   A / D: steer\nShift: full throttle   Space: hard brake\n<color=#C62828>No riding on the Fountain Plaza - campus security hands out fines!</color>" +
+                           (data.fuel < 20f ? "\n\n<b><color=#C62828>Low battery! Go to the Charging Station.</color></b>" : "");
     }
 
     void FillWeather()
@@ -762,7 +762,7 @@ public class PhoneUI : MonoBehaviour
         // Add targets last so their larger tap areas win in dense clusters.
         for (int i = pins.Count - 1; i >= 0; i--) AddMapPin(pins[i]);
 
-        scooterMarker = MapMarker("Parked scooter", MapScooter, 15f);
+        scooterMarker = MapMarker("Parked e-bike", MapScooter, 15f);
         playerMarker = MapMarker("Player location", MapPlayer, 22f);
         var arrow = Txt(playerMarker, "▲", 13f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
         Stretch(arrow.rectTransform, 0f, 0f, 0f, 0f);

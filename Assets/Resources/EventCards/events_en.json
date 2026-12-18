@@ -101,7 +101,7 @@
       ]
     },
     {
-      "id": "e014", "title": "Flat Tire", "text": "Your scooter gets a flat halfway and you have to push it to the nearest repair shop.",
+      "id": "e014", "title": "Flat Tire", "text": "Your e-bike gets a flat halfway and you have to push it to the nearest repair shop.",
       "choices": [
         { "label": "New tire", "effect": { "money": -800, "energy": -10 } },
         { "label": "Patch it", "effect": { "money": -150, "energy": -10, "mood": -3 } }
