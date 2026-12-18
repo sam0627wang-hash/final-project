@@ -170,6 +170,7 @@ public class Campus3DGame : MonoBehaviour
     CampusCrowd crowd;
     public int crowdWalkers = 18;
     public int crowdRiders = 7;
+    public int crowdShoppers = 18;   // people strolling and window shopping on Da Chi Street
     bool indoors;
     bool ebikeCrashToday;
     bool recklessRiderToday;
@@ -202,7 +203,7 @@ public class Campus3DGame : MonoBehaviour
         ui.phone.onOrder = OrderItem;
         SpawnFriends();
         crowd = CampusCrowd.Create(world, player.transform);
-        crowd.Spawn(crowdWalkers, crowdRiders);
+        crowd.Spawn(crowdWalkers, crowdRiders, crowdShoppers);
         crowd.onHitPlayer = OnEBikeHit;
         ui.skipButton.onClick.AddListener(OnSkip);
         ui.phone.provider = BuildSnapshot;

@@ -31,6 +31,20 @@ public partial class CampusWorld
         return walkLinks == null || CanWalkStraight(new Vector2(from.x, from.z), new Vector2(to.x, to.z));
     }
 
+    // A spot on the Da Chi Street pavement in front of the shops, near 'near' (window shoppers
+    // drift up and down their stretch of the street and now and then cross to the other side).
+    public Vector3 RandomStreetPoint(Vector3 near)
+    {
+        float along = MainGateZ - near.z;                       // distance from the gate
+        if (along < DaChiStart || along > DaChiLength - 3f || UnityEngine.Random.value < 0.15f)
+            along = UnityEngine.Random.Range(DaChiStart + 2f, DaChiLength - 4f);
+        else
+            along = Mathf.Clamp(along + UnityEngine.Random.Range(-35f, 35f), DaChiStart + 2f, DaChiLength - 4f);
+        float side = near.x == 0f ? (UnityEngine.Random.value < 0.5f ? -1f : 1f) : Mathf.Sign(near.x);
+        if (UnityEngine.Random.value < 0.2f) side = -side;      // cross the street
+        return DaChiPoint(side * UnityEngine.Random.Range(10.8f, 12.6f), along);
+    }
+
     // Where e-bikes like to go: the main boulevard, Ji Ji Road and Da Chi Street (not the plaza).
     public Vector3 RandomRidePoint()
     {
@@ -53,7 +67,7 @@ public class CampusCrowd : MonoBehaviour
     {
         public Transform root, body;
         public CampusAvatarRig rig;
-        public bool bike, distracted;
+        public bool bike, distracted, shopper;   // shopper: stays on Da Chi Street
         public Transform bikeRoot;
         public Transform[] wheels;
         public Vector3 goal, step;
@@ -89,10 +103,24 @@ public class CampusCrowd : MonoBehaviour
         return crowd;
     }
 
-    public void Spawn(int walkers, int riders)
+    public void Spawn(int walkers, int riders, int shoppers = 0)
     {
         for (int i = 0; i < walkers; i++) AddWalker();
         for (int i = 0; i < riders; i++) AddRider();
+        for (int i = 0; i < shoppers; i++) AddShopper();
+    }
+
+    // People out on Da Chi Street: they stroll the pavement and stop in front of the shops.
+    void AddShopper()
+    {
+        AddWalker();
+        var a = agents[agents.Count - 1];
+        a.shopper = true;
+        a.root.name = "Shopper (Da Chi Street)";
+        a.root.position = world.RandomStreetPoint(Vector3.zero);
+        a.goal = world.RandomStreetPoint(a.root.position);
+        a.cruise = UnityEngine.Random.Range(0.9f, 1.3f);       // strolling, not hurrying to class
+        a.pause = UnityEngine.Random.Range(0f, 6f);
     }
 
     // ------------------------------------------------------------------ building
@@ -268,9 +296,19 @@ public class CampusCrowd : MonoBehaviour
 
         if (Steer(a, dt, 1.2f))
         {
-            // arrived: chat / look at the phone for a bit, then pick somewhere new
-            a.pause = UnityEngine.Random.value < 0.5f ? UnityEngine.Random.Range(1f, 5f) : 0f;
-            a.goal = world.RandomPathPoint();
+            if (a.shopper)
+            {
+                // look at the shop window (they face the shop side of the street), then wander on
+                a.pause = UnityEngine.Random.value < 0.7f ? UnityEngine.Random.Range(2f, 8f) : 0f;
+                if (a.pause > 0f) a.root.rotation = Quaternion.LookRotation(new Vector3(Mathf.Sign(a.root.position.x), 0f, 0f));
+                a.goal = world.RandomStreetPoint(a.root.position);
+            }
+            else
+            {
+                // arrived: chat / look at the phone for a bit, then pick somewhere new
+                a.pause = UnityEngine.Random.value < 0.5f ? UnityEngine.Random.Range(1f, 5f) : 0f;
+                a.goal = world.RandomPathPoint();
+            }
             a.repath = 0f;
         }
 
