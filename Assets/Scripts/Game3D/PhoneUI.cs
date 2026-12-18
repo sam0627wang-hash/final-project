@@ -30,6 +30,7 @@ public class PhoneSnapshot
     public List<Vector3[]> lakeOutlines = new List<Vector3[]>();
     public Vector3 playerPos;
     public float playerYaw;
+    public string navigatingTo;   // name of the place being navigated to, or null
     public bool hasScooterPos;
     public Vector3 scooterPos;
 
@@ -63,7 +64,8 @@ public class PhoneUI : MonoBehaviour
     public Action onUnreadChanged;
     public Action onClosed;
     public Func<PhoneSnapshot> provider;
-    public Action<string> onOrder;     // "umbrella" / "raincoat" from the Weather app
+    public Action<string> onOrder;
+    public Action<string, Vector3> onNavigate;   // Map app: guide me to this place (null name = stop)     // "umbrella" / "raincoat" from the Weather app
 
     PhoneSnapshot data = new PhoneSnapshot();
     RectTransform screen;
@@ -89,6 +91,8 @@ public class PhoneUI : MonoBehaviour
     Image fuelFill;
     RectTransform mapDynamic, playerMarker, scooterMarker, selectionMarker;
     TMP_Text mapPlaceName, mapPlaceInfo;
+    Button navButton;
+    TMP_Text navButtonText;
     PhoneSnapshot.Pin selectedMapPin;
     bool mapNeedsLayout;
 
@@ -368,12 +372,25 @@ public class PhoneUI : MonoBehaviour
         mapPlaceName.textWrappingMode = TextWrappingModes.NoWrap;
         mapPlaceName.overflowMode = TextOverflowModes.Truncate;
         mapPlaceInfo = Txt(details.transform, "", 18f, Soft, TextAlignmentOptions.MidlineLeft, FontStyles.Normal);
-        Stretch(mapPlaceInfo.rectTransform, 16f, 10f, 16f, 48f);
+        Stretch(mapPlaceInfo.rectTransform, 16f, 10f, 150f, 48f);
+        Stretch(mapPlaceName.rectTransform, 16f, 44f, 150f, 7f);
 
-        AddMapLegend(page, -132f, "你的位置", MapPlayer);
-        AddMapLegend(page, 0f, "目前目標", MapTarget);
+        // Navigate: the guide arrow and the corner map lead you to the selected place
+        navButton = Btn(details.transform, "Navigate", Color.white, 22f, () =>
+        {
+            if (selectedMapPin == null) return;
+            bool stop = data != null && data.navigatingTo == selectedMapPin.name;
+            onNavigate?.Invoke(stop ? null : selectedMapPin.name, selectedMapPin.pos);
+        });
+        navButton.GetComponent<Image>().color = new Color32(30, 160, 200, 255);
+        Anchor((RectTransform)navButton.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(-12f, 0f), new Vector2(128f, 64f));
+        navButtonText = navButton.GetComponentInChildren<TMP_Text>();
+
+        AddMapLegend(page, -132f, "You", MapPlayer);
+        AddMapLegend(page, 0f, "Goal", MapTarget);
         AddMapLegend(page, 132f, "Parked e-bike", MapScooter);
-        var hint = Txt(page, "點選地標查看名稱與距離", 17f, Soft, TextAlignmentOptions.Center, FontStyles.Normal);
+        var hint = Txt(page, "Tap a place, then Navigate to be guided there", 17f, Soft, TextAlignmentOptions.Center, FontStyles.Normal);
         Anchor(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(0f, -MapHeight - 178f), new Vector2(MapWidth, 31f));
     }
@@ -857,19 +874,24 @@ public class PhoneUI : MonoBehaviour
     void UpdateMapDetails()
     {
         selectionMarker.gameObject.SetActive(selectedMapPin != null);
+        if (navButton != null) navButton.gameObject.SetActive(selectedMapPin != null);
         if (selectedMapPin == null)
         {
-            mapPlaceName.text = "校園導覽";
+            mapPlaceName.text = "Campus map";
             mapPlaceInfo.text = "";
             return;
         }
+        bool navigatingHere = data != null && data.navigatingTo == selectedMapPin.name;
+        if (navButtonText != null) navButtonText.text = navigatingHere ? "Stop" : "Navigate";
+        if (navButton != null)
+            navButton.GetComponent<Image>().color = navigatingHere ? new Color32(200, 70, 60, 255) : new Color32(30, 160, 200, 255);
 
         selectionMarker.anchoredPosition = MapPos(selectedMapPin.pos);
         mapPlaceName.text = selectedMapPin.name;
         Vector3 delta = selectedMapPin.pos - data.playerPos;
         float meters = new Vector2(delta.x, delta.z).magnitude;
-        string type = selectedMapPin.target ? "目前目標" : selectedMapPin.home ? "住處" : "地標";
-        mapPlaceInfo.text = type + "   ·   直線距離 " + Mathf.RoundToInt(meters) + " m";
+        string type = navigatingHere ? "Navigating" : selectedMapPin.target ? "Current goal" : selectedMapPin.home ? "Home" : "Place";
+        mapPlaceInfo.text = type + "   ·   " + Mathf.RoundToInt(meters) + " m away";
     }
 
     static Vector2 MapPos(Vector3 world)

@@ -201,6 +201,7 @@ public class Campus3DGame : MonoBehaviour
         weather = WeatherSystem.Create(cam.transform, sun);
         weather.onLightning = () => { if (gameAudio != null) gameAudio.Thunder(); };
         ui.phone.onOrder = OrderItem;
+        ui.phone.onNavigate = StartNavigation;
         SpawnFriends();
         crowd = CampusCrowd.Create(world, player.transform);
         crowd.Spawn(crowdWalkers, crowdRiders, crowdShoppers);
@@ -353,7 +354,7 @@ public class Campus3DGame : MonoBehaviour
             {
                 appearanceCustomized = true;
                 ui.appearanceUI.Hide();
-                nameplate.gameObject.SetActive(true);
+                nameplate.gameObject.SetActive(!namesHidden);
                 player.Teleport(world.spawnPoint, world.spawnYaw);
                 cameraFollow.enabled = true;
                 cameraFollow.yaw = world.spawnYaw - 90f;
@@ -363,7 +364,7 @@ public class Campus3DGame : MonoBehaviour
             () =>
             {
                 ui.appearanceUI.Hide();
-                nameplate.gameObject.SetActive(true);
+                nameplate.gameObject.SetActive(!namesHidden);
                 ShowCharacterSelect();
             });
     }
@@ -679,6 +680,9 @@ public class Campus3DGame : MonoBehaviour
             return;
         }
 
+        // N: hide / show your own name tag (e.g. for screenshots or a cleaner view)
+        if (kb != null && kb.nKey.wasPressedThisFrame) ToggleNames();
+
         // with the phone out you can still walk and ride, but E / F / B and the demo keys wait until it's put away
         bool phoneOut = ui.phone.IsOpen;
         if (phoneOut) player.canMove = true;
@@ -690,7 +694,7 @@ public class Campus3DGame : MonoBehaviour
         UpdateWeather();
         if (state != State.Walking) return;
 #if UNITY_EDITOR
-        // editor-only demo keys (see DemoKeys): F1-F6 jump around / change things, F9 sends an e-bike at you
+        // editor-only demo keys (see DemoKeys): F1-F6 jump around / change things, F7 next exam, F9 sends an e-bike at you
         if (kb != null) DemoKeys(kb);
 #endif
         if (!player.riding)
@@ -703,6 +707,7 @@ public class Campus3DGame : MonoBehaviour
             }
         }
         UpdateGuideArrow(pos);
+        UpdateMinimap(pos);
         if (CheckEncounters(pos)) return;
 
         extraPlaces.Clear();
@@ -890,6 +895,7 @@ public class Campus3DGame : MonoBehaviour
         snap.roads = world.roadRects;
         snap.buildings = world.buildingRects;
         snap.lakeOutlines = world.lakeOutlines;
+        snap.navigatingTo = navigating ? navName : null;
         snap.playerPos = player.transform.position;
         snap.playerYaw = player.transform.eulerAngles.y;
 
@@ -1381,22 +1387,74 @@ public class Campus3DGame : MonoBehaviour
         ui.interactionUI.ShowMenu(shop.displayName, category, message, stats.Money, choices, requireBalance, onChosen);
     }
 
-    // points at the nearest place you need to go; hidden when you're already there
+    // navigation picked in the phone's Map app: the guide arrow and the corner map lead there
+    bool navigating;
+    Vector3 navPos;
+    string navName;
+    readonly List<Vector3> minimapTargets = new List<Vector3>();
+
+    void StartNavigation(string name, Vector3 pos)
+    {
+        ui.phone.Close();
+        if (name == null)
+        {
+            navigating = false;
+            ShowToast("Navigation stopped");
+            return;
+        }
+        navigating = true;
+        navName = name;
+        navPos = pos;
+        ShowToast("Navigating to " + name);
+    }
+
+    void UpdateMinimap(Vector3 pos)
+    {
+        if (ui.minimap == null) return;
+        ui.minimap.Setup(world.roadRects, world.buildingRects, world.lakeOutlines);
+        minimapTargets.Clear();
+        foreach (var t in Targets()) if (t != null) minimapTargets.Add(t.door);
+        string navText = "";
+        if (navigating)
+        {
+            Vector3 d = navPos - pos;
+            d.y = 0f;
+            navText = "<color=#4FD8F0>▶</color> " + navName + "   " + Mathf.RoundToInt(d.magnitude) + " m";
+        }
+        ui.minimap.Refresh(pos, player.transform.eulerAngles.y, minimapTargets, navigating, navPos, navText);
+    }
+
+    // points at the nearest place you need to go (or where you're navigating to); hidden when you're there
     void UpdateGuideArrow(Vector3 pos)
     {
-        Place best = null;
+        Vector3 goal = Vector3.zero;
         float bestD = float.MaxValue;
-        foreach (var t in Targets())
+        if (navigating)
         {
-            if (t == null) continue;
-            Vector3 d = t.door - pos;
+            Vector3 d = navPos - pos;
             d.y = 0f;
-            if (d.sqrMagnitude < bestD) { bestD = d.sqrMagnitude; best = t; }
+            if (d.sqrMagnitude < 6f * 6f)
+            {
+                navigating = false;
+                ShowToast("You have arrived: " + navName);
+                if (sfx != null) sfx.Chime();
+            }
+            else { goal = navPos; bestD = d.sqrMagnitude; }
         }
-        bool show = best != null && bestD > 5f * 5f;
+        if (!navigating)
+        {
+            foreach (var t in Targets())
+            {
+                if (t == null) continue;
+                Vector3 d = t.door - pos;
+                d.y = 0f;
+                if (d.sqrMagnitude < bestD) { bestD = d.sqrMagnitude; goal = t.door; }
+            }
+        }
+        bool show = bestD < float.MaxValue && bestD > 5f * 5f;
         if (guideArrow.gameObject.activeSelf != show) guideArrow.gameObject.SetActive(show);
         if (!show) return;
-        Vector3 dir = world.GuidePoint(pos, best.door) - pos;
+        Vector3 dir = world.GuidePoint(pos, goal) - pos;
         dir.y = 0f;
         guideArrow.rotation = Quaternion.LookRotation(dir.normalized);
     }
@@ -2217,6 +2275,7 @@ public class Campus3DGame : MonoBehaviour
             ShowToast(stormy ? "Demo: clear weather" : "Demo: storm");
         }
         if (kb.f6Key.wasPressedThisFrame) DebugEndMonth();
+        if (kb.f7Key.wasPressedThisFrame) DemoNextExam();
         if (player == null || player.riding) return;
         if (kb.f1Key.wasPressedThisFrame)
             DemoJump(CampusWorld.FountainPosition + new Vector3(-18f, 0.6f, 2f), -90f, "Library");
@@ -2224,6 +2283,39 @@ public class Campus3DGame : MonoBehaviour
             DemoJump(CampusWorld.FountainPosition + new Vector3(0f, 0.6f, -10f), 0f, "Fountain plaza");
         if (kb.f3Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Billiards, "Billiards hall");
         if (kb.f4Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Qilixiang, "Da Chi Street");
+    }
+
+    // F7: skip ahead to the evening of the next exam (midterms, then the final) and stand at the exam hall.
+    // The days in between are skipped, not played: only the morning of the exam day itself happens.
+    void DemoNextExam()
+    {
+        if (state != State.Walking || phases == null) return;
+        int eventIndex = phases.FindIndex(p => p.kind == "event");
+        int target = -1;
+        Milestones.Kind exam = Milestones.Kind.None;
+        for (int d = day; d <= totalDays; d++)
+        {
+            var kind = Milestones.Today(d, totalDays);
+            if (!Milestones.IsMidterm(kind) && kind != Milestones.Kind.Final) continue;
+            if (d == day && phaseIndex >= eventIndex) continue;   // today's exam is already done
+            target = d;
+            exam = kind;
+            break;
+        }
+        if (target < 0) { ShowToast("Demo: no exams left"); return; }
+
+        if (player.riding) Dismount();
+        if (target > day)
+        {
+            day = target - 1;
+            NextDay();
+            if (state == State.Ended || phases == null) return;
+        }
+        eventIndex = phases.FindIndex(p => p.kind == "event");
+        phaseIndex = eventIndex - 1;
+        AdvancePhase();
+        if (state != State.Walking) return;
+        DemoJumpTo(ExamVenue(exam), "Day " + day + " exam");
     }
 
     // F11: after a 1.2 s pause, saves 12 screenshots 0.07 s apart (for checking an animation frame by frame)
@@ -2324,6 +2416,15 @@ public class Campus3DGame : MonoBehaviour
         if (f.label == null) return;
         string talk = f.talkedToday ? "" : "  <color=#FFD84D>!</color>";
         f.label.text = f.name + talk + "\n<size=70%>" + f.role + "  -  Friendship " + f.friendship + "</size>";
+    }
+
+    bool namesHidden;
+
+    void ToggleNames()
+    {
+        namesHidden = !namesHidden;
+        if (nameplate != null) nameplate.gameObject.SetActive(!namesHidden);
+        ShowToast(namesHidden ? "Your name is hidden  (N to show)" : "Your name is shown  (N to hide)");
     }
 
     void FriendsNewDay()

@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 public class PlayerController3D : MonoBehaviour
 {
     public float walkSpeed = 1.6f;  // a real walking pace (people walk about 1.3-1.6 m/s), same as the students on campus
-    public float runSpeed = 3.4f;   // Shift: a jog
+    public float runSpeed = 4.8f;   // Shift: a proper run
     public float turnSpeed = 12f;
     public float gravity = -20f;
     public bool canMove = true;

@@ -52,7 +52,7 @@ public sealed class CampusAvatarRig : MonoBehaviour
 
     // The Quaternius walk / run clips are "in place". To stop the feet sliding, the cycle is played
     // at the cadence that matches the ground speed: one walk cycle covers ~1.65 m, one run cycle ~3 m.
-    const float WalkStride = 1.65f, RunStride = 2.15f;   // run: the clip's 3 m sprint stride, shortened by ShortenStride
+    const float WalkStride = 1.65f, RunStride = 2.6f;   // run: the clip's 3 m sprint stride, shortened by ShortenStride
     const float WalkNativeRate = 0.75f, RunNativeRate = 1.07f;   // cycles per second at clip speed 1
     Transform hips, spine, chest;
     float runAmount, moveAmount;
@@ -707,7 +707,7 @@ public sealed class CampusAvatarRig : MonoBehaviour
         // its stride and natural pace are in between too, and the cycle is paced to the ground speed
         float stride = Mathf.Lerp(WalkStride, RunStride, run);
         float native = Mathf.Lerp(WalkNativeRate, RunNativeRate, run);
-        float rate = movement > 0.01f ? Mathf.Clamp(groundSpeed / stride, native * 0.8f, native * 1.5f) : 0f;
+        float rate = movement > 0.01f ? Mathf.Clamp(groundSpeed / stride, native * 0.8f, native * 1.8f) : 0f;
         stridePhase = Mathf.Repeat(stridePhase + rate * Time.deltaTime, 1f);
         walkClip.SetTime(stridePhase * clips[1].length);
         runClip.SetTime(stridePhase * clips[2].length);
@@ -795,8 +795,8 @@ public sealed class CampusAvatarRig : MonoBehaviour
             Quaternion leftFoot = leftLeg.tip.rotation, rightFoot = rightLeg.tip.rotation;
             float walkAmount = Mathf.Max(0f, moveAmount - runAmount);
             SteadyHips(0.75f * runAmount + 0.35f * walkAmount);
-            ShortenStride(leftLeg, 0.3f * runAmount);
-            ShortenStride(rightLeg, 0.3f * runAmount);
+            ShortenStride(leftLeg, 0.15f * runAmount);   // longer strides for the faster run
+            ShortenStride(rightLeg, 0.15f * runAmount);
             StraightenLeg(leftLeg, leftToes, leftFoot);
             StraightenLeg(rightLeg, rightToes, rightFoot);
             SteadyShoulders(0.6f * runAmount);

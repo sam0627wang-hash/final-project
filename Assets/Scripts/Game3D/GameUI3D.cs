@@ -63,6 +63,7 @@ public class GameUI3D
     public CharacterSelectUI characterUI;
     public AppearanceUI appearanceUI;
     public PhoneUI phone;
+    public CampusMinimap minimap;
     public Button phoneButton;
     public GameObject phoneBadge;
     public TMP_Text phoneBadgeText;
@@ -109,6 +110,7 @@ public class GameUI3D
         buttonTemplate = MakeButton(holder.transform, "Button");
 
         BuildHud(root);
+        minimap = CampusMinimap.Build(hudRoot.transform);
         BuildCard(root);
         interactionUI = CampusInteractionUI.Build(root);
         BuildCharacterSelect(root);
@@ -237,7 +239,7 @@ public class GameUI3D
 
         // controls hint (bottom left)
         var help = Text(hudRoot.transform, "Controls",
-            "WASD: move    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: ride    B: e-bike    Tab: phone",
+            "WASD: move    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: ride    B: e-bike    N: hide name    Tab: phone",
             21f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.BottomLeft, FontStyles.Normal);
         var hrt = help.rectTransform;
         hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0f);
