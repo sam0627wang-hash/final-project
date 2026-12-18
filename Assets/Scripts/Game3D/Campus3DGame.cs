@@ -1874,26 +1874,32 @@ public class Campus3DGame : MonoBehaviour
     {
         var options = new List<Choice>();
         var hoursOf = new Dictionary<Choice, int>();
+        string why = "";
         for (int h = 1; h <= maxPoolHours; h++)
         {
             int cost = h * poolPricePerHour;
-            if (cost >= stats.Money) break;          // can't afford it
-            if (clock + h > 23.5f) break;            // the hall closes at midnight
+            if (cost >= stats.Money) { why = "You can't afford more than " + (h - 1) + (h == 2 ? " game" : " games") + " right now."; break; }
+            if (clock + h > 23.5f) { why = "The hall closes at midnight."; break; }
             var c = new Choice
             {
-                label = h + (h == 1 ? " hour" : " hours"),
-                effect = new Effect { money = -cost, energy = -3 * h, mood = 4 * h },
-                hint = h + (h == 1 ? " game" : " games")
+                // short and readable on the button: games, price, when you'd be done
+                label = h + (h == 1 ? " game" : " games") +
+                        "\n<size=68%>NT$" + cost.ToString("N0") + "  ·  until " + Clock(clock + h) + "</size>",
+                effect = new Effect { money = -cost, energy = -3 * h, mood = 4 * h }
             };
             options.Add(c);
             hoursOf[c] = h;
         }
 
-        var leave = new Choice { label = "Leave", effect = new Effect() };
+        var leave = new Choice { label = "Not today", effect = new Effect() };
         options.Add(leave);
 
-        string text = "Kai, the campus pool shark, chalks his cue.\n\"NT$" + poolPricePerHour + " an hour. One hour, one game. Win and you'll feel great.\"";
+        string text = "Kai, the campus pool shark, chalks his cue.\n\"One game an hour, NT$" + poolPricePerHour + ". Beat me and you'll feel great.\"" +
+                      "\n\n<size=85%>Every game:  <color=#C62828>Energy -3</color>   <color=#1B8F5A>Mood +4</color>" +
+                      "\nWin  <color=#1B8F5A>Mood +5</color>     Lose  <color=#C62828>Mood -2</color>" +
+                      "\nYou have NT$" + stats.Money.ToString("N0") + ".  It's " + Clock(clock) + ".</size>";
         if (options.Count == 1) text += "\n\n<color=#C62828>You can't afford a game, or it's too late tonight.</color>";
+        else if (why != "") text += "\n<size=80%><color=#7A6F5F>" + why + "</color></size>";
 
         var ev = new GameEvent { id = "billiards", title = "Billiards Hall", text = text, choices = options.ToArray() };
         OpenCard(ev, c =>
@@ -1901,7 +1907,7 @@ public class Campus3DGame : MonoBehaviour
             CloseCard();
             if (c == leave) return;
             StartPool(hoursOf[c], c.effect);
-        });
+        }, false);   // the costs are spelled out above; the buttons stay short
     }
 
     void StartPool(int hours, Effect cost)

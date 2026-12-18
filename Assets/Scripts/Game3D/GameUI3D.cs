@@ -438,11 +438,11 @@ public class GameUI3D
         {
             case "commuter":
                 accent = new Color(0.13f, 0.35f, 0.53f);
-                detail = "Free meals at home. Pay bus fare and spend more energy on the commute.";
+                detail = "Free meals at home. Bus fare and the commute cost extra energy.";
                 break;
             case "worker":
                 accent = new Color(0.51f, 0.28f, 0.12f);
-                detail = "Earn NT$" + profile.hourlyWage + "/hour. Longer shifts cost energy and grades.";
+                detail = "Choose a job and work to earn money: NT$" + profile.hourlyWage + " per hour.";
                 break;
             default:
                 accent = new Color(0.15f, 0.38f, 0.32f);
@@ -474,11 +474,15 @@ public class GameUI3D
 
         var description = Text(button.transform, "ProfileDetail", detail, 27f, Dark,
             TextAlignmentOptions.TopLeft, FontStyles.Normal);
-        Frame(description.rectTransform, 0.075f, 0.23f, 0.925f, 0.51f);
+        Frame(description.rectTransform, 0.075f, 0.20f, 0.925f, 0.54f);
+        // the longest description must still fit on a narrow window: let it shrink further, never spill out
+        description.textWrappingMode = TextWrappingModes.Normal;   // wrap onto more lines instead of shrinking to one tiny line
+        description.fontSizeMin = 16f;
+        description.overflowMode = TextOverflowModes.Ellipsis;
 
         var next = Text(button.transform, "Action", "Customize  >", 25f, accent,
             TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        Frame(next.rectTransform, 0.075f, 0.055f, 0.925f, 0.21f);
+        Frame(next.rectTransform, 0.075f, 0.05f, 0.925f, 0.19f);
     }
 
     static void Frame(RectTransform rect, float left, float bottom, float right, float top)

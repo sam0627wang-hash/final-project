@@ -115,6 +115,17 @@ public class StatBarUI : MonoBehaviour
         flashRoutine = null;
     }
 
+    // The HUD is hidden during the pool game and other full-screen moments. Hiding it stops these
+    // coroutines halfway, which left "+4" / "-170" frozen above the bars afterwards: clear them up.
+    void OnDisable()
+    {
+        StopAllCoroutines();
+        flashRoutine = null;
+        for (int i = transform.childCount - 1; i >= 0; i--)
+            if (transform.GetChild(i).name == "Delta") Destroy(transform.GetChild(i).gameObject);
+        if (fillImage != null && fillReady) fillImage.color = fillBase;
+    }
+
     void Update()
     {
         // smooth bar movement

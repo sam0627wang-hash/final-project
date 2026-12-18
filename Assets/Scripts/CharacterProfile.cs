@@ -53,7 +53,7 @@ public class CharacterProfile
             new CharacterProfile
             {
                 id = "worker", displayName = "Working Student",
-                description = "Pays their own way. Choose how long to work each day, but studying time suffers.",
+                description = "Pays their own way. Choose a job and work to earn money (NT$200 per hour), but studying time suffers.",
                 money = 5000, energy = 70, grade = 40, mood = 60,
                 dailyEnergyCost = 2, homeMeals = false, tuition = 2000,
                 hourlyWage = 200, maxWorkHours = 8, gradeLossPerHour = 0.5f, energyLossPerHour = 3
