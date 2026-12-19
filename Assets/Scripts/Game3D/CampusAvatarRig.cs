@@ -785,7 +785,7 @@ public sealed class CampusAvatarRig : MonoBehaviour
     }
 
     // An umbrella (or anything held up) in the right hand: the arm is bent with the hand in front of the
-    // chest, and the item's origin (the bottom of its handle) is put in the palm, shaft straight up.
+    // chest, and the item's straight grip is put in the palm, shaft straight up.
     public Transform heldUmbrella;
     Transform[][] gripFingers;   // right index, middle, ring, little: proximal, intermediate, distal
     Transform[] gripThumb;
@@ -832,7 +832,7 @@ public sealed class CampusAvatarRig : MonoBehaviour
             grip = hand.position + ahead * (0.45f * handLength) + palm * (0.22f * handLength);
         }
 
-        // the umbrella's origin is the bottom of its handle: a little of the handle sticks out under the fist
+        // The straight grip is centered 6 cm above the umbrella model's origin.
         heldUmbrella.SetPositionAndRotation(grip - up * 0.06f, Quaternion.Euler(0f, transform.eulerAngles.y, 0f));
     }
 

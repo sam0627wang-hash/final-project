@@ -285,13 +285,11 @@ public class Campus3DGame : MonoBehaviour
         umbrellaModel = new GameObject("Umbrella").transform;
         umbrellaModel.SetParent(go.transform, false);
         umbrellaModel.localPosition = new Vector3(0.3f, 0f, 0.12f);
-        // built with its origin at the bottom of the handle, so it can sit in the player's hand
+        // The straight grip is aligned with the player's hand; the wooden hook extends below it.
         umbrellaShape = new GameObject("Shape").transform;
         umbrellaShape.SetParent(umbrellaModel, false);
         umbrellaShape.localPosition = new Vector3(0f, 1.25f, 0f);   // standing on the ground until a hand holds it
-        CampusWorld.Prim(PrimitiveType.Cylinder, "Handle", umbrellaShape, new Vector3(0f, 0.47f, 0f), new Vector3(0.03f, 0.5f, 0.03f), new Color(0.22f, 0.18f, 0.16f), false);
-        CampusWorld.Prim(PrimitiveType.Sphere, "Canopy", umbrellaShape, new Vector3(0f, 1.0f, 0f), new Vector3(1.4f, 0.34f, 1.4f), new Color(0.15f, 0.3f, 0.62f), false);
-        CampusWorld.Prim(PrimitiveType.Sphere, "Tip", umbrellaShape, new Vector3(0f, 1.18f, 0f), new Vector3(0.07f, 0.07f, 0.07f), new Color(0.85f, 0.85f, 0.88f), false);
+        umbrellaShape.gameObject.AddComponent<CampusUmbrella>();
         umbrellaModel.gameObject.SetActive(false);
 
         nameplate = CampusWorld.Label3D(go.transform, go.transform.position + Vector3.up * 2.8f, "Player", 5f, Color.white);
