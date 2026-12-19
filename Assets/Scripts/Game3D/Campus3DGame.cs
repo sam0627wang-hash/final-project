@@ -162,7 +162,8 @@ public class Campus3DGame : MonoBehaviour
     float wetness;            // 0..100, you get soaked at 100
     float umbrellaRainTime;
     bool soakedToday;
-    Transform umbrellaModel;
+    Transform umbrellaModel, umbrellaShape;
+    CampusAvatarRig umbrellaRig;
     static readonly Color ShopColor = new Color(0.93f, 0.3f, 0.18f);
     static readonly Color WeatherColor = new Color(0.12f, 0.52f, 0.78f);
 
@@ -284,9 +285,13 @@ public class Campus3DGame : MonoBehaviour
         umbrellaModel = new GameObject("Umbrella").transform;
         umbrellaModel.SetParent(go.transform, false);
         umbrellaModel.localPosition = new Vector3(0.3f, 0f, 0.12f);
-        CampusWorld.Prim(PrimitiveType.Cylinder, "Handle", umbrellaModel, new Vector3(0f, 1.72f, 0f), new Vector3(0.035f, 0.5f, 0.035f), new Color(0.22f, 0.18f, 0.16f), false);
-        CampusWorld.Prim(PrimitiveType.Sphere, "Canopy", umbrellaModel, new Vector3(0f, 2.26f, 0f), new Vector3(1.4f, 0.34f, 1.4f), new Color(0.15f, 0.3f, 0.62f), false);
-        CampusWorld.Prim(PrimitiveType.Sphere, "Tip", umbrellaModel, new Vector3(0f, 2.44f, 0f), new Vector3(0.07f, 0.07f, 0.07f), new Color(0.85f, 0.85f, 0.88f), false);
+        // built with its origin at the bottom of the handle, so it can sit in the player's hand
+        umbrellaShape = new GameObject("Shape").transform;
+        umbrellaShape.SetParent(umbrellaModel, false);
+        umbrellaShape.localPosition = new Vector3(0f, 1.25f, 0f);   // standing on the ground until a hand holds it
+        CampusWorld.Prim(PrimitiveType.Cylinder, "Handle", umbrellaShape, new Vector3(0f, 0.47f, 0f), new Vector3(0.03f, 0.5f, 0.03f), new Color(0.22f, 0.18f, 0.16f), false);
+        CampusWorld.Prim(PrimitiveType.Sphere, "Canopy", umbrellaShape, new Vector3(0f, 1.0f, 0f), new Vector3(1.4f, 0.34f, 1.4f), new Color(0.15f, 0.3f, 0.62f), false);
+        CampusWorld.Prim(PrimitiveType.Sphere, "Tip", umbrellaShape, new Vector3(0f, 1.18f, 0f), new Vector3(0.07f, 0.07f, 0.07f), new Color(0.85f, 0.85f, 0.88f), false);
         umbrellaModel.gameObject.SetActive(false);
 
         nameplate = CampusWorld.Label3D(go.transform, go.transform.position + Vector3.up * 2.8f, "Player", 5f, Color.white);
@@ -2135,6 +2140,18 @@ public class Campus3DGame : MonoBehaviour
         }
     }
 
+    // the character rig puts the umbrella in its right hand every frame; without a rig it stands where it was
+    void HoldUmbrellaInHand()
+    {
+        if (umbrellaRig == null || !umbrellaRig.isActiveAndEnabled) umbrellaRig = player.GetComponentInChildren<CampusAvatarRig>();
+        if (umbrellaRig == null) return;
+        if (umbrellaRig.heldUmbrella != umbrellaModel)
+        {
+            umbrellaRig.heldUmbrella = umbrellaModel;
+            umbrellaShape.localPosition = Vector3.zero;   // the hand is the origin now
+        }
+    }
+
     void OrderItem(string item)
     {
         if (state != State.Walking || stats == null) return;
@@ -2164,6 +2181,7 @@ public class Campus3DGame : MonoBehaviour
         bool raining = weather.RainingNow && !indoors;
         bool showUmbrella = raining && hasUmbrella && !player.riding;
         if (umbrellaModel.gameObject.activeSelf != showUmbrella) umbrellaModel.gameObject.SetActive(showUmbrella);
+        if (showUmbrella) HoldUmbrellaInHand();
 
         if (!raining)
         {
@@ -2271,8 +2289,8 @@ public class Campus3DGame : MonoBehaviour
         if (kb.f5Key.wasPressedThisFrame)
         {
             bool stormy = weather != null && weather.Today == WeatherSystem.Kind.Storm;
-            if (stormy) DebugSunny(); else DebugStorm();
-            ShowToast(stormy ? "Demo: clear weather" : "Demo: storm");
+            if (stormy) DebugSunny(); else { DebugStorm(); hasUmbrella = true; }   // the demo storm comes with an umbrella
+            ShowToast(stormy ? "Demo: clear weather" : "Demo: storm (umbrella in hand)");
         }
         if (kb.f6Key.wasPressedThisFrame) DebugEndMonth();
         if (kb.f7Key.wasPressedThisFrame) DemoNextExam();

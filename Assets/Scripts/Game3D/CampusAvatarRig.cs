@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -655,6 +656,15 @@ public sealed class CampusAvatarRig : MonoBehaviour
         rightArm = new Limb(animator, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, transform);
         leftLeg = new Limb(animator, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, transform);
         rightLeg = new Limb(animator, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, transform);
+        gripFingers = new[]
+        {
+            new[] { HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal },
+            new[] { HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal },
+            new[] { HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal },
+            new[] { HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal },
+        }.Select(chain => chain.Select(b => animator.GetBoneTransform(b)).ToArray()).ToArray();
+        gripThumb = new[] { HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal }
+            .Select(b => animator.GetBoneTransform(b)).ToArray();
         leftToes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
         rightToes = animator.GetBoneTransform(HumanBodyBones.RightToes);
         graph = PlayableGraph.Create("Campus Humanoid");
@@ -774,10 +784,76 @@ public sealed class CampusAvatarRig : MonoBehaviour
         pack.SetPositionAndRotation(position, new Quaternion(sum.x, sum.y, sum.z, sum.w));
     }
 
+    // An umbrella (or anything held up) in the right hand: the arm is bent with the hand in front of the
+    // chest, and the item's origin (the bottom of its handle) is put in the palm, shaft straight up.
+    public Transform heldUmbrella;
+    Transform[][] gripFingers;   // right index, middle, ring, little: proximal, intermediate, distal
+    Transform[] gripThumb;
+
     void LateUpdate()
     {
         PoseBones();
+        HoldUmbrella();
         CarryPack();
+    }
+
+    void HoldUmbrella()
+    {
+        if (heldUmbrella == null || !heldUmbrella.gameObject.activeInHierarchy || seat != null) return;
+        if (rightArm.upper == null || rightArm.lower == null || rightArm.tip == null) return;
+        Vector3 ahead = transform.forward, up = transform.up, side = transform.right;
+        float armLength = Vector3.Distance(rightArm.upper.position, rightArm.lower.position)
+                        + Vector3.Distance(rightArm.lower.position, rightArm.tip.position);
+        if (armLength < 0.01f) return;
+
+        // arm: elbow down at the side, fist in front of the chest
+        Vector3 shoulder = rightArm.upper.position;
+        Vector3 target = shoulder + ahead * (0.34f * armLength) - up * (0.30f * armLength) - side * (0.10f * armLength);
+        BendLimb(rightArm, target, side * 0.6f - up * 0.8f);
+
+        Transform hand = rightArm.tip;
+        Transform index = Finger(0, 0), middle = Finger(1, 0), little = Finger(3, 0) ?? Finger(2, 0);
+        Vector3 grip = hand.position;
+        if (middle != null && index != null && little != null)
+        {
+            // turn the hand into a fist around a vertical pole: fingers pointing forward,
+            // index knuckle on top, little finger below (so the palm faces the body's middle)
+            Vector3 fingers = middle.position - hand.position;
+            hand.rotation = Quaternion.FromToRotation(fingers, ahead) * hand.rotation;
+            Vector3 knuckles = Vector3.ProjectOnPlane(little.position - index.position, ahead);
+            if (knuckles.sqrMagnitude > 1e-6f)
+                hand.rotation = Quaternion.FromToRotation(knuckles, -up) * hand.rotation;
+
+            float handLength = Vector3.Distance(hand.position, middle.position);
+            Vector3 palm = -side;   // right hand, fingers forward, thumb up: the palm faces left
+            for (int f = 0; f < gripFingers.Length; f++) CurlTowards(gripFingers[f], up, palm, 80f);
+            CurlTowards(gripThumb, ahead, palm, 35f);
+            // the shaft runs through the middle of the fist
+            grip = hand.position + ahead * (0.45f * handLength) + palm * (0.22f * handLength);
+        }
+
+        // the umbrella's origin is the bottom of its handle: a little of the handle sticks out under the fist
+        heldUmbrella.SetPositionAndRotation(grip - up * 0.06f, Quaternion.Euler(0f, transform.eulerAngles.y, 0f));
+    }
+
+    Transform Finger(int finger, int joint)
+    {
+        if (gripFingers == null || finger >= gripFingers.Length) return null;
+        return gripFingers[finger][joint];
+    }
+
+    // bends each joint of a finger by 'angle' about 'axis', whichever way brings the tip toward 'palm'
+    static void CurlTowards(Transform[] chain, Vector3 axis, Vector3 palm, float angle)
+    {
+        if (chain == null) return;
+        for (int i = 0; i < chain.Length - 1; i++)
+        {
+            Transform joint = chain[i], next = chain[i + 1];
+            if (joint == null || next == null) continue;
+            Vector3 bone = next.position - joint.position;
+            float sign = Vector3.Dot(Vector3.Cross(axis, bone), palm) >= 0f ? 1f : -1f;
+            joint.rotation = Quaternion.AngleAxis(sign * angle, axis) * joint.rotation;
+        }
     }
 
     void PoseBones()
