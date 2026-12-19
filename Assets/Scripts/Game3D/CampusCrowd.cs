@@ -69,6 +69,8 @@ public class CampusCrowd : MonoBehaviour
         public CampusAvatarRig rig;
         public bool bike, distracted, shopper;   // shopper: stays on Da Chi Street
         public Transform bikeRoot;
+        public Transform umbrella;      // built the first time it rains
+        public bool carriesUmbrella;
         public Transform[] wheels;
         public Vector3 goal, step;
         public float cruise, speed, pause, repath, groundTimer, ground, stopTimer, bellTimer;
@@ -76,12 +78,28 @@ public class CampusCrowd : MonoBehaviour
 
     public Action<bool> onHitPlayer;   // true when it was a "reckless rider" sent at you
     public bool paused;                // e.g. while an event card is open
+    public bool raining;               // set by the game: pedestrians open their umbrellas
+
+    // Umbrella fabrics for the crowd; the player's own umbrella is navy, so none of these are.
+    static readonly Color[] UmbrellaColors =
+    {
+        new Color(0.78f, 0.16f, 0.18f),   // red
+        new Color(0.95f, 0.72f, 0.12f),   // yellow
+        new Color(0.18f, 0.55f, 0.35f),   // green
+        new Color(0.92f, 0.55f, 0.68f),   // pink
+        new Color(0.10f, 0.10f, 0.11f),   // black
+        new Color(0.55f, 0.35f, 0.70f),   // purple
+        new Color(0.30f, 0.68f, 0.85f),   // sky blue
+        new Color(0.88f, 0.88f, 0.84f),   // white / clear-ish
+        new Color(0.93f, 0.45f, 0.15f),   // orange
+    };
 
     CampusWorld world;
     Transform player;
     readonly List<Agent> agents = new List<Agent>();
     float hitCooldown;
     Agent reckless;
+    Vector3 lastPlayerPos, playerVelocity;   // to tell when the player is speeding along on an e-bike
 
     static readonly Color[] BikeColors =
     {
@@ -127,7 +145,7 @@ public class CampusCrowd : MonoBehaviour
 
     void AddWalker()
     {
-        var a = new Agent();
+        var a = new Agent { carriesUmbrella = UnityEngine.Random.value < 0.8f };
         a.root = new GameObject("Student (walking)").transform;
         a.root.SetParent(transform, false);
         a.root.position = world.RandomPathPoint();
@@ -277,6 +295,12 @@ public class CampusCrowd : MonoBehaviour
         float dt = Time.deltaTime;
         hitCooldown -= dt;
         Vector3 playerPos = player != null ? player.position : Vector3.one * 9999f;
+        if (dt > 0f)
+        {
+            Vector3 v = Flat(playerPos - lastPlayerPos) / dt;
+            playerVelocity = v.sqrMagnitude < 30f * 30f ? Vector3.Lerp(playerVelocity, v, Mathf.Min(1f, 8f * dt)) : Vector3.zero;   // ignore teleports
+        }
+        lastPlayerPos = playerPos;
         foreach (var a in agents)
         {
             if (a.bike) UpdateRider(a, dt, playerPos);
@@ -286,10 +310,12 @@ public class CampusCrowd : MonoBehaviour
 
     void UpdateWalker(Agent a, float dt, Vector3 playerPos)
     {
+        UpdateUmbrella(a);
         if (a.pause > 0f)
         {
             a.pause -= dt;
             a.speed = Mathf.MoveTowards(a.speed, 0f, 3f * dt);
+            if (a.bike == false) DodgeBikes(a, dt, playerPos);
             Animate(a, dt);
             return;
         }
@@ -311,6 +337,9 @@ public class CampusCrowd : MonoBehaviour
             }
             a.repath = 0f;
         }
+
+        DodgeBikes(a, dt, playerPos);
+        KeepApart(a, dt);
 
         // step aside for the player
         Vector3 away = Flat(a.root.position - playerPos);
@@ -352,7 +381,10 @@ public class CampusCrowd : MonoBehaviour
             target = Mathf.Min(target, 2.5f);
             a.root.position += a.root.right * (side > 0f ? -1f : 1f) * 1.6f * dt;
         }
-        a.speed = Mathf.MoveTowards(a.speed, target, (target < a.speed ? 6f : 2f) * dt);
+        float brake = 6f;
+        if (YieldToOthers(a, dt, ref target)) brake = 9f;
+        if (WaitAtBarrier(a, ref target)) brake = 10f;
+        a.speed = Mathf.MoveTowards(a.speed, target, (target < a.speed ? brake : 2f) * dt);
 
         if (Steer(a, dt, 2.5f))
         {
@@ -371,6 +403,131 @@ public class CampusCrowd : MonoBehaviour
             onHitPlayer?.Invoke(wasReckless);
         }
         SpinWheels(a, dt);
+    }
+
+    // Pedestrians who carry an umbrella hold it up while it rains (most do; a few just get wet).
+    void UpdateUmbrella(Agent a)
+    {
+        bool show = raining && a.carriesUmbrella && a.rig != null;
+        if (show && a.umbrella == null)
+        {
+            a.umbrella = new GameObject("Umbrella").transform;
+            a.umbrella.SetParent(a.root, false);
+            var shape = new GameObject("Shape").transform;
+            shape.SetParent(a.umbrella, false);
+            shape.gameObject.AddComponent<CampusUmbrella>().SetFabricColor(UmbrellaColors[UnityEngine.Random.Range(0, UmbrellaColors.Length)]);
+            a.rig.heldUmbrella = a.umbrella;
+        }
+        if (a.umbrella != null && a.umbrella.gameObject.activeSelf != show) a.umbrella.gameObject.SetActive(show);
+    }
+
+    // Pedestrians don't walk through each other: two that get too close ease apart.
+    void KeepApart(Agent w, float dt)
+    {
+        const float personal = 0.65f;
+        Vector3 pos = w.root.position;
+        Vector3 push = Vector3.zero;
+        foreach (var o in agents)
+        {
+            if (o == w || o.bike) continue;
+            Vector3 rel = Flat(pos - o.root.position);
+            float d2 = rel.sqrMagnitude;
+            if (d2 > personal * personal) continue;
+            if (d2 < 0.0001f) rel = new Vector3(Mathf.Sin(pos.x * 37f), 0f, Mathf.Cos(pos.z * 37f));   // exactly on top: any direction
+            float d = Mathf.Sqrt(d2);
+            push += rel.normalized * (personal - d);
+        }
+        if (push.sqrMagnitude > 0f) w.root.position += Vector3.ClampMagnitude(push, 0.5f) * Mathf.Min(1f, 5f * dt);
+    }
+
+    // A rider slows behind whoever is in its lane (pedestrian or another bike) and eases around them;
+    // two bikes meeting head-on both keep to their right. Returns true when it is braking for someone.
+    bool YieldToOthers(Agent a, float dt, ref float target)
+    {
+        Vector3 pos = a.root.position;
+        Vector3 fwd = Flat(a.root.forward).normalized;
+        Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+        bool braking = false;
+        float swerve = 0f;
+        foreach (var o in agents)
+        {
+            if (o == a) continue;
+            Vector3 rel = Flat(o.root.position - pos);
+            float ahead = Vector3.Dot(rel, fwd);
+            if (ahead < -0.2f || ahead > 6f) continue;
+            float side = Vector3.Dot(rel, right);
+            float lane = o.bike ? 1.3f : 1.0f;
+            if (Mathf.Abs(side) > lane) continue;
+
+            bool headOn = o.bike && Vector3.Dot(Flat(o.root.forward).normalized, fwd) < -0.5f;
+            // keep a gap: the closer they are, the slower we go (a bike ahead going our way sets our pace)
+            float gap = Mathf.Max(0f, ahead - 1.6f);
+            float safe = Mathf.Sqrt(2f * 5f * gap);
+            if (o.bike && !headOn) safe = Mathf.Max(safe, Mathf.Min(o.speed, a.cruise) * Mathf.Clamp01(gap / 2f));
+            if (safe < target) { target = safe; braking = true; }
+            // steer around: to the right of a bike coming the other way, otherwise to whichever side is open
+            float dir = headOn ? 1f : (side > 0f ? -1f : 1f);
+            swerve += dir * (1f - Mathf.Abs(side) / lane) * (1f - Mathf.Max(0f, ahead) / 6f);
+        }
+        if (swerve != 0f) a.root.position += right * Mathf.Clamp(swerve, -1f, 1f) * 1.4f * dt;
+        return braking;
+    }
+
+    // A pedestrian in the way of an e-bike (a rider or the player riding fast) hurries to the side.
+    void DodgeBikes(Agent w, float dt, Vector3 playerPos)
+    {
+        Vector3 pos = w.root.position;
+        Vector3 push = Vector3.zero;
+        foreach (var b in agents)
+        {
+            if (!b.bike || b.speed < 1f) continue;
+            push += DodgeFrom(pos, b.root.position, b.root.forward, b.speed);
+        }
+        float playerSpeed = playerVelocity.magnitude;
+        if (playerSpeed > 5.5f)   // faster than running (4.8 m/s): the player is on an e-bike
+            push += DodgeFrom(pos, playerPos, playerVelocity / playerSpeed, playerSpeed);
+        if (push.sqrMagnitude < 0.0001f) return;
+
+        // a quick side-step out of the way
+        w.root.position += Vector3.ClampMagnitude(push, 1f) * 2.6f * dt;
+        w.pause = 0f;
+        w.speed = Mathf.Max(w.speed, 1.2f);
+    }
+
+    // Sideways push away from a bike's path: strongest when the bike is close and heading straight at you.
+    static Vector3 DodgeFrom(Vector3 walker, Vector3 bike, Vector3 forward, float speed)
+    {
+        Vector3 rel = Flat(walker - bike);
+        forward = Flat(forward).normalized;
+        float ahead = Vector3.Dot(rel, forward);
+        float look = Mathf.Clamp(speed * 1.4f, 3f, 9f);   // faster bikes are noticed from further away
+        if (ahead < -0.3f || ahead > look) return Vector3.zero;
+        Vector3 right = new Vector3(forward.z, 0f, -forward.x);
+        float side = Vector3.Dot(rel, right);
+        const float clear = 1.5f;
+        if (Mathf.Abs(side) > clear) return Vector3.zero;
+        float dir = Mathf.Abs(side) < 0.05f ? (Mathf.Sin(walker.x * 12.9f + walker.z * 7.3f) > 0f ? 1f : -1f) : Mathf.Sign(side);
+        float urgency = (1f - Mathf.Abs(side) / clear) * (1f - Mathf.Max(0f, ahead) / look);
+        return right * dir * Mathf.Clamp01(urgency * 2f);
+    }
+
+    // Riders heading through the guardhouse barrier stop at the line and wait for the arms to lift.
+    bool WaitAtBarrier(Agent a, ref float target)
+    {
+        var barrier = world != null ? world.GateBarrier : null;
+        if (barrier == null) return false;
+        bool inSpan;
+        float d = barrier.DistanceToLine(a.root.position, out inSpan);
+        if (!inSpan || Mathf.Abs(d) > 7f) return false;
+        float heading = Flat(a.root.forward).normalized.z;
+        bool approaching = d * heading < 0f && Mathf.Abs(heading) > 0.3f;
+        if (!approaching) return false;
+        barrier.RequestOpen();
+        if (barrier.IsOpen) return false;
+        float gap = Mathf.Abs(d) - 1.3f;   // stop with the front wheel just short of the arm
+        if (gap <= 0.05f) { target = 0f; a.speed = 0f; return true; }
+        target = Mathf.Min(target, Mathf.Sqrt(2f * 8f * gap));
+        return true;
     }
 
     // Moves the agent toward its goal around buildings. Returns true when it arrived.

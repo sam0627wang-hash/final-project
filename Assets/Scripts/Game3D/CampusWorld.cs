@@ -1788,6 +1788,7 @@ public partial class CampusWorld
     }
 
     public void TrackGatePlayer(Transform traveler) => gateBarrier.Track(traveler);
+    public CampusGateBarrier GateBarrier => gateBarrier;
 
     void BuildScenicBridge()
     {

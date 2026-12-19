@@ -2177,6 +2177,7 @@ public class Campus3DGame : MonoBehaviour
             weather.Suppress(indoors);   // no rain inside the library
         }
         bool raining = weather.RainingNow && !indoors;
+        if (crowd != null) crowd.raining = weather.RainingNow;
         bool showUmbrella = raining && hasUmbrella && !player.riding;
         if (umbrellaModel.gameObject.activeSelf != showUmbrella) umbrellaModel.gameObject.SetActive(showUmbrella);
         if (showUmbrella) HoldUmbrellaInHand();

@@ -182,6 +182,22 @@ public sealed class CampusUmbrella : MonoBehaviour
         return texture;
     }
 
+    // Recolours the fabric (canopy panels, lining and hem binding); the frame and wooden handle stay as they are.
+    public void SetFabricColor(Color fabric)
+    {
+        foreach (var material in materials)
+        {
+            if (material == null) continue;
+            switch (material.name)
+            {
+                case "Navy fabric": material.color = fabric; break;
+                case "Navy fabric alternate": material.color = Color.Lerp(fabric, Color.white, 0.06f); break;
+                case "Navy lining": material.color = fabric * 0.82f; break;
+                case "Navy binding": material.color = fabric * 0.75f; break;
+            }
+        }
+    }
+
     Material MakeMaterial(string name, Color color, float smoothness, float metallic = 0f)
     {
         Material material = Mats.NewLit();
