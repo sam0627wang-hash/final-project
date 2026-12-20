@@ -315,8 +315,7 @@ public class PhoneUI : MonoBehaviour
         Stretch(weatherText.rectTransform, 22f, 150f, 22f, 16f);
         weatherText.richText = true;
 
-        umbrellaButton = OrderButton(page, "Order an umbrella  NT$199", "umbrella", 82f);
-        raincoatButton = OrderButton(page, "Order a raincoat  NT$249", "raincoat", 16f);
+        umbrellaButton = OrderButton(page, "Order an umbrella  NT$199", "umbrella", 16f);   // no raincoat: riders hold the umbrella
     }
 
     GameObject OrderButton(RectTransform page, string label, string item, float y)
@@ -413,6 +412,14 @@ public class PhoneUI : MonoBehaviour
     // ------------------------------------------------------------------ open / close / apps
 
     public void Toggle() { if (IsOpen) Close(); else Open(); }
+
+    // M key: open the phone straight on the Map app
+    public bool ShowingMap => IsOpen && currentApp == "Map";
+    public void OpenMap()
+    {
+        gameObject.SetActive(true);
+        ShowApp("Map");
+    }
 
     public void Open()
     {
@@ -692,7 +699,7 @@ public class PhoneUI : MonoBehaviour
         if (!data.hasScooter)
         {
             fuelFill.rectTransform.anchorMax = new Vector2(0f, 1f);
-            scooterText.text = "<b>You don't have an e-bike yet.</b>\n\nBuy one at the <b>E-bike Shop</b> down Da Chi Street, outside the main gate.\n\n" +
+            scooterText.text = "<b>You don't have an e-bike yet.</b>\n\nBuy one at the <b>E-bike Shop</b> down Big Eat Street, outside the main gate.\n\n" +
                                "An e-bike is much faster than walking. Charge it at the <b>Charging Station</b> farther down the street.\n\n<color=#8A90A0>No e-bike? Press B to call a free one.</color>";
             return;
         }
@@ -706,7 +713,7 @@ public class PhoneUI : MonoBehaviour
     {
         weatherText.text = data.weatherText;
         umbrellaButton.SetActive(data.canOrderUmbrella);
-        raincoatButton.SetActive(data.canOrderRaincoat);
+        if (raincoatButton != null) raincoatButton.SetActive(data.canOrderRaincoat);
     }
 
     // rebuilt only when the app is opened (rebuilding every refresh would reset the scroll position)

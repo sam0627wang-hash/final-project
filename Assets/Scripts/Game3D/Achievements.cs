@@ -30,7 +30,7 @@ public static class Achievements
         new Def("rider",       "Easy Rider",          "Buy an e-bike."),
         new Def("road_trip",   "Road Trip",           "Ride 3 km on an e-bike."),
         new Def("outlaw",      "Plaza Outlaw",        "Get fined for riding on the Fountain Plaza.", true),
-        new Def("foodie",      "Da Chi Foodie",       "Try every street food stall on Da Chi Street."),
+        new Def("foodie",      "Big Eat Street Foodie",       "Try every street food stall on Big Eat Street."),
         new Def("drenched",    "Drenched",            "Get soaked in the rain."),
         new Def("prepared",    "Prepared",            "Walk in the rain under your own umbrella."),
         new Def("storm",       "Weathered the Storm", "Make it through a thunderstorm day."),
@@ -121,7 +121,7 @@ public class EndingInfo
     public Color color;
 }
 
-// The month can end in 13 different ways: 4 Game Over endings and 9 for surviving.
+// The month can end in 11 different ways: 4 Game Over endings and 7 for surviving.
 public static class Endings
 {
     static readonly Color Gold = new Color(0.83f, 0.55f, 0.06f);
@@ -132,21 +132,18 @@ public static class Endings
 
     public static readonly EndingInfo[] All =
     {
-        // surviving the month (checked in this order; the first that fits wins)
+        // surviving the month: every one whose condition you meet is unlocked (listed in this order);
+        // "ordinary" only when none of the others fit
         new EndingInfo { id = "life_winner", good = true, color = Gold, title = "Life Winner 人生勝利組",
             epilogue = "Great grades, good mood, money in the bank and a true best friend. People will talk about your first month at CCU for years." },
         new EndingInfo { id = "honor_roll", good = true, color = Gold, title = "Honor Roll 書卷獎",
             epilogue = "Your name goes up on the department's honor roll. The library staff now greet you by name." },
         new EndingInfo { id = "campus_star", good = true, color = Green, title = "Campus Star 社交達人",
             epilogue = "Everyone on campus seems to know you. Your phone never stops buzzing with plans for next semester." },
-        new EndingInfo { id = "pool_legend", good = true, color = Green, title = "Pool Legend 撞球之神",
-            epilogue = "Even Kai asks you for tips now. The billiards hall puts your photo on the wall." },
-        new EndingInfo { id = "frugal", good = true, color = Green, title = "Frugal Master 省錢達人",
+        new EndingInfo { id = "frugal", good = true, color = Green, title = "Saving Master 省錢達人",
             epilogue = "You lived well and still saved most of your money. Your parents are very impressed." },
         new EndingInfo { id = "workaholic", good = true, color = Blue, title = "Workaholic 打工狂人",
             epilogue = "You worked so many shifts that the cafe offered you a manager position. Maybe sleep a little next month?" },
-        new EndingInfo { id = "road_warrior", good = true, color = Blue, title = "Chiayi Road Warrior 嘉義機車魂",
-            epilogue = "You know every road between campus and Minxiong. The charging station owner waves when you ride past." },
         new EndingInfo { id = "burnt_out", good = true, color = Grey, title = "Burnt Out 燃燒殆盡",
             epilogue = "You made it to the end of the month... barely. You sleep for two days straight." },
         new EndingInfo { id = "ordinary", good = true, color = Blue, title = "Just Getting By 平凡的一個月",
@@ -176,13 +173,22 @@ public static class Endings
 
     public static EndingInfo Pick(StatsModel s, CharacterProfile p, RunRecord run, IList<CampusFriend> friends, bool survived)
     {
+        return PickAll(s, p, run, friends, survived)[0];
+    }
+
+    // Every ending this month qualifies for. A Game Over gives exactly one; surviving gives each
+    // ending whose condition you met, or just "ordinary" if none of them.
+    public static List<EndingInfo> PickAll(StatsModel s, CharacterProfile p, RunRecord run, IList<CampusFriend> friends, bool survived)
+    {
+        var list = new List<EndingInfo>();
         if (!survived)
         {
             // same order as StatsModel.CheckFail; if none of those, it was the exam grade check
-            if (s.Money <= 0) return Get("broke");
-            if (s.Energy <= 0) return Get("hospital");
-            if (s.Mood <= 0) return Get("gap");
-            return Get("probation");
+            if (s.Money <= 0) list.Add(Get("broke"));
+            else if (s.Energy <= 0) list.Add(Get("hospital"));
+            else if (s.Mood <= 0) list.Add(Get("gap"));
+            else list.Add(Get("probation"));
+            return list;
         }
 
         int best = 0, lowest = 100;
@@ -193,14 +199,13 @@ public static class Endings
         }
         bool hasFriends = friends.Count > 0;
 
-        if (s.FinalGrade >= 85 && s.Mood >= 70 && s.Money >= 5000 && best >= 80) return Get("life_winner");
-        if (s.FinalGrade >= 90) return Get("honor_roll");
-        if (hasFriends && lowest >= 60) return Get("campus_star");
-        if (run.poolWins >= 6) return Get("pool_legend");
-        if (s.Money >= Mathf.Max(8000, Mathf.RoundToInt(p.money * 0.6f))) return Get("frugal");
-        if (run.workHours >= 100) return Get("workaholic");
-        if (run.metersRidden >= 5000f) return Get("road_warrior");
-        if (s.Energy < 25 || s.Mood < 30) return Get("burnt_out");
-        return Get("ordinary");
+        if (s.FinalGrade >= 85 && s.Mood >= 70 && s.Money >= 5000 && best >= 80) list.Add(Get("life_winner"));
+        if (s.FinalGrade >= 90) list.Add(Get("honor_roll"));
+        if (hasFriends && lowest >= 60) list.Add(Get("campus_star"));
+        if (s.Money >= Mathf.RoundToInt(p.money * 0.6f)) list.Add(Get("frugal"));   // kept 60% of your starting money
+        if (run.workHours >= 100) list.Add(Get("workaholic"));
+        if (s.Energy < 25 || s.Mood < 30) list.Add(Get("burnt_out"));
+        if (list.Count == 0) list.Add(Get("ordinary"));
+        return list;
     }
 }

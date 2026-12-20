@@ -47,7 +47,7 @@ public partial class CampusWorld
         Road("Engineering frontage sidewalk", new Vector3(frontageCenter, 0f, streetZ + EngineeringRoadHalfWidth + 1f),
             new Vector2(frontageLength, 2f), Surface.Paving, 0.006f);
         Road("Engineering west footpath", new Vector3(49.7f, 0f, streetZ + 6f),
-            new Vector2(11.4f, 2.4f), Surface.Paving, 0.005f);
+            new Vector2(11.4f, 2.4f), Surface.Paving, 0.010f);   // above the frontage sidewalk where they meet
         Road("Administration Forecourt", AdministrationCenter + Vector3.left * 9.9f,
             new Vector2(7f, 13.5f), Surface.Paving, 0.004f);
         Road("Classrooms Walk", new Vector3(20.6f, 0f, 59.5f), new Vector2(5.2f, 32f), Surface.Paving, 0.006f);

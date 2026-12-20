@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 // One day:
 //   1. "Plan Your Day" page: breakfast, lunch, dinner (+ work hours for the working student), one Confirm
-//   2. One event card: a follow-up from yesterday, a big day (midterm / fees / final), or a random card
+//   2. One event card: a follow-up from yesterday, a big day (an exam), or a random card
 //   3. Choices can have random outcomes (shown on a result card) and can set flags for follow-ups
 // At the end: a score and a local leaderboard.
 public class GameManager : MonoBehaviour
@@ -136,7 +136,6 @@ public class GameManager : MonoBehaviour
             case Milestones.Kind.LinearAlgebra:
             case Milestones.Kind.Calculus:
             case Milestones.Kind.Programming: ev = Milestones.Exam(milestone, stats); break;
-            case Milestones.Kind.Tuition: ev = Milestones.Tuition(profile); break;
             default:
                 ev = database.DrawFollowUp(flags);   // yesterday's choices come back to haunt you
                 if (ev == null) ev = database.Draw();

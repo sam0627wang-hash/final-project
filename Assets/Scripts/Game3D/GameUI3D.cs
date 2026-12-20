@@ -239,7 +239,7 @@ public class GameUI3D
 
         // controls hint (bottom left)
         var help = Text(hudRoot.transform, "Controls",
-            "WASD: move    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: ride    B: e-bike    N: hide name    Tab: phone",
+            "WASD: move    Shift: run    Right mouse drag: camera    Scroll: zoom    E: interact    F: ride    B: e-bike    N: hide name    Tab: phone    M: map",
             21f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.BottomLeft, FontStyles.Normal);
         var hrt = help.rectTransform;
         hrt.anchorMin = hrt.anchorMax = new Vector2(0f, 0f);
@@ -363,12 +363,11 @@ public class GameUI3D
 
         var choices = new GameObject("Choices", typeof(RectTransform));
         choices.transform.SetParent(panel.transform, false);
-        var h = choices.AddComponent<HorizontalLayoutGroup>();
-        h.spacing = 15f;
-        h.childControlWidth = true;
-        h.childControlHeight = true;
-        h.childForceExpandWidth = true;
-        h.childForceExpandHeight = true;
+        // a grid, so a card with many choices (e.g. work hours) wraps onto two rows instead of shrinking its text
+        var grid = choices.AddComponent<GridLayoutGroup>();
+        grid.spacing = new Vector2(15f, 15f);
+        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        grid.childAlignment = TextAnchor.UpperCenter;
         Height(choices, 170f);
 
         cardUI = panel.gameObject.AddComponent<EventCardUI>();
@@ -376,6 +375,9 @@ public class GameUI3D
         cardUI.bodyText = body;
         cardUI.choiceContainer = choices.transform;
         cardUI.choiceButtonPrefab = buttonTemplate;
+        cardUI.cardRect = rt;
+        cardUI.cardBaseHeight = 580f;
+        cardUI.choiceAreaWidth = 1400f - 60f;
         cardUI.gainColor = GainHex;   // the buttons are light now, so use the dark preview colours
         cardUI.lossColor = LossHex;
         panel.gameObject.SetActive(false);

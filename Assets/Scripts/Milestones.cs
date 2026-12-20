@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// A 30-day game has exams on days 10, 20 and 30, with tuition due on day 21.
+// A 30-day game has exams on days 10, 20 and 30.
 public static class Milestones
 {
-    public enum Kind { None, LinearAlgebra, Calculus, Programming, Tuition }
+    public enum Kind { None, LinearAlgebra, Calculus, Programming }
 
     static readonly Kind[] Exams = { Kind.LinearAlgebra, Kind.Calculus, Kind.Programming };
     public static int ExamCount(int total) => Mathf.Clamp(total, 0, Exams.Length);
@@ -20,23 +20,10 @@ public static class Milestones
         return Kind.None;
     }
 
-    public static int TuitionDay(int total)
-    {
-        int preferred = Mathf.Max(1, Mathf.RoundToInt(total * 2f / 3f));
-        // Prefer the first free day after the original due date.
-        for (int day = preferred; day <= total; day++)
-            if (ScheduledExam(day, total) == Kind.None) return day;
-        for (int day = preferred - 1; day >= 1; day--)
-            if (ScheduledExam(day, total) == Kind.None) return day;
-        return 0;
-    }
-
     public static Kind Today(int day, int total)
     {
         if (day < 1 || day > total) return Kind.None;
-        Kind exam = ScheduledExam(day, total);
-        if (exam != Kind.None) return exam;
-        return day == TuitionDay(total) ? Kind.Tuition : Kind.None;
+        return ScheduledExam(day, total);
     }
 
     public static bool IsExam(Kind kind) =>
@@ -49,7 +36,6 @@ public static class Milestones
             case Kind.LinearAlgebra: return "線性代數期中考";
             case Kind.Calculus: return "微積分期中考";
             case Kind.Programming: return "程式設計期末考";
-            case Kind.Tuition: return "繳費日";
             default: return "";
         }
     }
@@ -61,7 +47,7 @@ public static class Milestones
             var kind = Today(date, total);
             if (kind != Kind.None)
                 return Name(kind) + (date == day ? " · 今天" : " · " + (date - day) + " 天後") +
-                       (kind == Kind.Tuition ? "" : "（需 Grade " + StatsModel.MinimumGrade + "）");
+                       "（需 Grade " + StatsModel.MinimumGrade + "）";
         }
         return "";
     }
@@ -133,22 +119,4 @@ public static class Milestones
 
     public static string PassedExamText(int examGrade) =>
         "本次考試成績 " + examGrade + " 分（及格）。\nGrade 已重置為 " + StatsModel.ExamResetGrade + "。";
-
-    public static GameEvent Tuition(CharacterProfile p)
-    {
-        int amount = p.tuition;
-        return new GameEvent
-        {
-            id = "tuition",
-            title = "Fees Due",
-            text = "Tuition and living fees of NT$" + amount.ToString("N0") + " are due today.",
-            choices = new[]
-            {
-                new Choice { label = "Pay in full", effect = new Effect { money = -amount } },
-                new Choice { label = "Ask family for help", effect = new Effect { money = -amount / 2, mood = -10 } },
-                new Choice { label = "Delay payment", effect = new Effect { mood = -5, grade = -3 },
-                             sets = "late_fee", hint = "Could cost you later" }
-            }
-        };
-    }
 }

@@ -12,7 +12,6 @@ public class CharacterProfile
 
     public int dailyEnergyCost;  // fixed daily energy drain (e.g. the commute). No fixed money cost.
     public bool homeMeals;       // can eat breakfast and dinner at home for free
-    public int tuition;          // fees due on the "Fees Due" day
     public int busFare;          // paid for every bus ride (commuter): to campus in the morning, home in the evening
 
     // Part-time work (set hourlyWage > 0 to enable the "how many hours to work" row)
@@ -39,7 +38,7 @@ public class CharacterProfile
                 id = "renter", displayName = "Renter",
                 description = "Lives away from home. Pays for every meal, but has total freedom.",
                 money = 20000, energy = 80, grade = 40, mood = 65,
-                dailyEnergyCost = 2, homeMeals = false, tuition = 3000,
+                dailyEnergyCost = 2, homeMeals = false,
                 hourlyWage = 0
             },
             new CharacterProfile
@@ -47,16 +46,16 @@ public class CharacterProfile
                 id = "commuter", displayName = "Commuter",
                 description = "Lives with family. Home-cooked meals are free, but the commute is exhausting.",
                 money = 15000, energy = 70, grade = 40, mood = 75,
-                dailyEnergyCost = 4, homeMeals = true, tuition = 1500, busFare = 50,
+                dailyEnergyCost = 4, homeMeals = true, busFare = 50,
                 hourlyWage = 0
             },
             new CharacterProfile
             {
                 id = "worker", displayName = "Working Student",
-                description = "Pays their own way. Choose a job and work to earn money (NT$200 per hour), but studying time suffers.",
+                description = "Pays their own way. Choose how long to work each day, but studying time suffers.",
                 money = 5000, energy = 70, grade = 40, mood = 60,
-                dailyEnergyCost = 2, homeMeals = false, tuition = 2000,
-                hourlyWage = 200, maxWorkHours = 8, gradeLossPerHour = 0.5f, energyLossPerHour = 3
+                dailyEnergyCost = 2, homeMeals = false,
+                hourlyWage = 200, maxWorkHours = 6, gradeLossPerHour = 0.5f, energyLossPerHour = 3
             }
         };
     }

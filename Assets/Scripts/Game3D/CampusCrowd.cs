@@ -80,19 +80,6 @@ public class CampusCrowd : MonoBehaviour
     public bool paused;                // e.g. while an event card is open
     public bool raining;               // set by the game: pedestrians open their umbrellas
 
-    // Umbrella fabrics for the crowd; the player's own umbrella is navy, so none of these are.
-    static readonly Color[] UmbrellaColors =
-    {
-        new Color(0.78f, 0.16f, 0.18f),   // red
-        new Color(0.95f, 0.72f, 0.12f),   // yellow
-        new Color(0.18f, 0.55f, 0.35f),   // green
-        new Color(0.92f, 0.55f, 0.68f),   // pink
-        new Color(0.10f, 0.10f, 0.11f),   // black
-        new Color(0.55f, 0.35f, 0.70f),   // purple
-        new Color(0.30f, 0.68f, 0.85f),   // sky blue
-        new Color(0.88f, 0.88f, 0.84f),   // white / clear-ish
-        new Color(0.93f, 0.45f, 0.15f),   // orange
-    };
 
     CampusWorld world;
     Transform player;
@@ -145,7 +132,7 @@ public class CampusCrowd : MonoBehaviour
 
     void AddWalker()
     {
-        var a = new Agent { carriesUmbrella = UnityEngine.Random.value < 0.8f };
+        var a = new Agent { carriesUmbrella = true };   // everyone out in the rain has one
         a.root = new GameObject("Student (walking)").transform;
         a.root.SetParent(transform, false);
         a.root.position = world.RandomPathPoint();
@@ -161,7 +148,7 @@ public class CampusCrowd : MonoBehaviour
 
     void AddRider()
     {
-        var a = new Agent { bike = true };
+        var a = new Agent { bike = true, carriesUmbrella = true };
         a.root = new GameObject("Student (e-bike)").transform;
         a.root.SetParent(transform, false);
         a.root.position = world.RandomRidePoint();
@@ -352,6 +339,7 @@ public class CampusCrowd : MonoBehaviour
 
     void UpdateRider(Agent a, float dt, Vector3 playerPos)
     {
+        UpdateUmbrella(a);
         if (a.stopTimer > 0f)
         {
             // just bumped into someone: stand still for a moment
@@ -411,12 +399,7 @@ public class CampusCrowd : MonoBehaviour
         bool show = raining && a.carriesUmbrella && a.rig != null;
         if (show && a.umbrella == null)
         {
-            a.umbrella = new GameObject("Umbrella").transform;
-            a.umbrella.SetParent(a.root, false);
-            var shape = new GameObject("Shape").transform;
-            shape.SetParent(a.umbrella, false);
-            shape.gameObject.AddComponent<CampusUmbrella>().SetFabricColor(UmbrellaColors[UnityEngine.Random.Range(0, UmbrellaColors.Length)]);
-            a.rig.heldUmbrella = a.umbrella;
+            a.umbrella = NpcUmbrella.Give(a.root, a.rig);
         }
         if (a.umbrella != null && a.umbrella.gameObject.activeSelf != show) a.umbrella.gameObject.SetActive(show);
     }

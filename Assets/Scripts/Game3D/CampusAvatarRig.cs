@@ -799,7 +799,7 @@ public sealed class CampusAvatarRig : MonoBehaviour
 
     void HoldUmbrella()
     {
-        if (heldUmbrella == null || !heldUmbrella.gameObject.activeInHierarchy || seat != null) return;
+        if (heldUmbrella == null || !heldUmbrella.gameObject.activeInHierarchy) return;   // riders hold it one-handed
         if (rightArm.upper == null || rightArm.lower == null || rightArm.tip == null) return;
         Vector3 ahead = transform.forward, up = transform.up, side = transform.right;
         float armLength = Vector3.Distance(rightArm.upper.position, rightArm.lower.position)

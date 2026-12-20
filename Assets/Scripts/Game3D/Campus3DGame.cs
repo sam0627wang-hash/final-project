@@ -9,11 +9,13 @@ using UnityEngine.Rendering;
 // The 3D version of the game. Same rules as the original GameManager, but instead of clicking
 // through menus you walk around campus:
 //   Morning   -> Breakfast: Breakfast Shop or Home (commuter)
-//   (Working student) -> Part-time shift at the Cafe
+//   10:00     -> Morning class at the CSIE building (or skip it)
 //   Noon      -> Lunch: Cafeteria or Restaurant
+//   14:00     -> Afternoon class at the General Education building (or skip it)
+//   (Working student) -> Part-time shift at the Cafe
 //   Evening   -> Dinner: Cafeteria, Restaurant or Home (commuter)
 //   Night     -> Today's event: a classmate with a "!" somewhere on campus,
-//                or an exam venue / Administration Building (fees due)
+//                or an exam venue on exam days
 //   Then go Home to sleep. Survive 30 days.
 //
 // Everything (campus, player, camera, UI) is built in code, so the scene only needs
@@ -85,7 +87,7 @@ public class Campus3DGame : MonoBehaviour
 
     class Phase
     {
-        public string kind;     // "meal", "work", "event", "sleep"
+        public string kind;     // "meal", "class", "work", "event", "sleep"
         public string label;    // shown in the top bar
         public float hour;      // time of day (lighting)
         public GameEvent card;  // the options for meal / work phases
@@ -170,8 +172,7 @@ public class Campus3DGame : MonoBehaviour
     // weather (rolled every morning; see WeatherSystem)
     WeatherSystem weather;
     public int umbrellaPrice = 199;
-    public int raincoatPrice = 249;
-    bool hasUmbrella, hasRaincoat, umbrellaOrdered, raincoatOrdered;
+    bool hasUmbrella, umbrellaOrdered;
     float wetness;            // 0..100, you get soaked at 100
     float umbrellaRainTime;
     bool soakedToday;
@@ -184,7 +185,7 @@ public class Campus3DGame : MonoBehaviour
     CampusCrowd crowd;
     public int crowdWalkers = 18;
     public int crowdRiders = 7;
-    public int crowdShoppers = 18;   // people strolling and window shopping on Da Chi Street
+    public int crowdShoppers = 18;   // people strolling and window shopping on Big Eat Street
     bool indoors;
     bool ebikeCrashToday;
     bool recklessRiderToday;
@@ -472,13 +473,37 @@ public class Campus3DGame : MonoBehaviour
     {
         var list = new List<Phase>();
         list.Add(new Phase { kind = "meal", label = "Breakfast", hour = 8f, card = DayCards.Meal("Breakfast", profile, includeConvenienceStore: false) });
-        if (profile.hourlyWage > 0)
-            list.Add(new Phase { kind = "work", label = "Work", hour = 9f, card = DayCards.Work(profile) });
+        list.Add(new Phase { kind = "class", label = "Morning class", hour = 10f, card = ClassCard("class_am", "Morning Class", CampusWorld.ComputerScience) });
         list.Add(new Phase { kind = "meal", label = "Lunch", hour = 12.5f, card = DayCards.Meal("Lunch", profile) });
+        list.Add(new Phase { kind = "class", label = "Afternoon class", hour = 14f, card = ClassCard("class_pm", "Afternoon Class", CampusWorld.Hall) });
+        if (profile.hourlyWage > 0)
+            list.Add(new Phase { kind = "work", label = "Work", hour = 15.5f, card = DayCards.Work(profile) });
         list.Add(new Phase { kind = "meal", label = "Dinner", hour = 18f, card = DayCards.Meal("Dinner", profile, includeConvenienceStore: false) });
         list.Add(new Phase { kind = "event", label = "Evening", hour = 19.5f });
         list.Add(new Phase { kind = "sleep", label = "Night", hour = 22f });
         return list;
+    }
+
+    // Dinner that only starts after 9 pm (e.g. after a long shift): the cafeteria has closed
+    bool LateDinner => Current != null && Current.kind == "meal" && Current.label == "Dinner" && clock >= 21f;
+
+    // Meals, classes and work all work the same way: walk to a place and pick from a card
+    static bool IsCardPhase(Phase ph) => ph != null && (ph.kind == "meal" || ph.kind == "class" || ph.kind == "work");
+
+    // A class: go to the building and attend (choice 1), or skip it (choice 0, the Skip button)
+    static GameEvent ClassCard(string id, string title, string building)
+    {
+        return new GameEvent
+        {
+            id = id + ":" + building,
+            title = title,
+            text = "Attending class raises your Grade a little. Skipping it is more fun, but you fall behind.",
+            choices = new[]
+            {
+                new Choice { label = "Skip class", effect = new Effect { grade = -1, mood = 2 } },
+                new Choice { label = "Attend class", effect = new Effect { grade = 1, energy = -2 } },
+            }
+        };
     }
 
     Phase Current { get { return (phaseIndex >= 0 && phaseIndex < phases.Count) ? phases[phaseIndex] : null; } }
@@ -499,7 +524,7 @@ public class Campus3DGame : MonoBehaviour
             if (eventPlace == null) { AdvancePhase(); return; }
         }
 
-        if (ph.kind == "meal" || ph.kind == "work") MaybeSpawnCampusStuff();
+        if (IsCardPhase(ph)) MaybeSpawnCampusStuff();
 
         RefreshUI();
         UpdateHighlights();
@@ -531,7 +556,6 @@ public class Campus3DGame : MonoBehaviour
             case Milestones.Kind.LinearAlgebra:
             case Milestones.Kind.Calculus:
             case Milestones.Kind.Programming: ev = Milestones.Exam(milestone, stats); where = world.Get(ExamVenue(milestone)); break;
-            case Milestones.Kind.Tuition: ev = Milestones.Tuition(profile);   where = world.Get(CampusWorld.Admin); break;
             default:
                 ev = database.DrawFollowUp(flags);   // yesterday's choices come back to haunt you
                 if (ev == null) ev = database.Draw();
@@ -555,6 +579,7 @@ public class Campus3DGame : MonoBehaviour
     static string PlaceFor(GameEvent card, Choice c)
     {
         if (card.id == "work_hours") return CampusWorld.Workplace;
+        if (card.id.StartsWith("class_")) return card.id.Substring(card.id.IndexOf(':') + 1);
         switch (c.label)
         {
             case "Breakfast shop": return CampusWorld.BreakfastShop;
@@ -573,13 +598,23 @@ public class Campus3DGame : MonoBehaviour
         var ph = Current;
         if (ph == null) return set;
 
-        if (ph.kind == "meal" || ph.kind == "work")
+        if (IsCardPhase(ph))
         {
             // choice 0 is always "Skip it" / "Day off" (that's the Skip button)
             for (int i = 1; i < ph.card.choices.Length; i++)
             {
                 var p = world.Get(PlaceFor(ph.card, ph.card.choices[i]));
                 if (p != null) set.Add(p);
+            }
+            if (ph.kind == "meal")
+            {
+                // any shop on Big Eat Street also counts as a meal; after 9 pm the cafeteria has closed
+                if (LateDinner) set.Remove(world.Get(CampusWorld.Cafeteria));
+                foreach (var id in StreetFoodMenus.Keys)
+                {
+                    var shop = world.Get(id);
+                    if (shop != null) set.Add(shop);
+                }
             }
         }
         else if (ph.kind == "event")
@@ -614,18 +649,24 @@ public class Campus3DGame : MonoBehaviour
         string text;
         bool showSkip = false;
 
-        if (ph.kind == "meal" || ph.kind == "work")
+        if (IsCardPhase(ph))
         {
             var names = new List<string>();
-            foreach (var p in Targets()) names.Add(p.displayName);
+            foreach (var p in Targets())
+                if (!StreetFoodMenus.ContainsKey(p.id)) names.Add(p.displayName);   // street stalls are summed up as "Big Eat Street"
+            if (ph.kind == "meal") names.Add("any shop on Big Eat Street");
 
-            if (ph.kind == "meal")
+            if (LateDinner)
+                text = "<b>Late dinner</b>\nThe cafeteria has closed. Grab something\nat any shop on Big Eat Street, or skip dinner.";
+            else if (ph.kind == "meal")
                 text = "<b>" + ph.label + " time</b>\nHead to: " + JoinNames(names) + ".\nFollow the yellow markers, or skip the meal.";
+            else if (ph.kind == "class")
+                text = "<b>" + ph.label + "</b>\nGo to the " + JoinNames(names) + " to attend,\nor skip it.";
             else
                 text = "<b>Part-time work</b>\nGo to the " + JoinNames(names) + " to pick your hours,\nor take the day off.";
 
             var skip = ph.card.choices[0];
-            string label = ph.kind == "meal" ? "Skip " + ph.label.ToLower() : "Take the day off";
+            string label = ph.kind == "meal" ? "Skip " + ph.label.ToLower() : ph.kind == "class" ? "Skip class" : "Take the day off";
             string fx = EffectText.Format(skip.effect, GameUI3D.GainHex, GameUI3D.LossHex);
             ui.skipLabel.text = label + (fx == "" ? "" : "\n<size=70%>" + fx + "</size>");
             showSkip = true;
@@ -640,7 +681,6 @@ public class Campus3DGame : MonoBehaviour
                 case Milestones.Kind.Programming:
                     text = "<b>今天有" + Milestones.Name(milestone) + "</b>\n前往" + eventPlace.displayName + "應考。";
                     break;
-                case Milestones.Kind.Tuition: text = "<b>今天是繳費日</b>\n前往" + eventPlace.displayName + "繳費。"; break;
                 default: text = "<b>Something is happening on campus.</b>\nFind the classmate with the <color=#FFD84D>!</color> marker."; break;
             }
         }
@@ -676,6 +716,7 @@ public class Campus3DGame : MonoBehaviour
 
         // the phone (Tab) can be used whenever you're walking around
         if (kb != null && state == State.Walking && kb.tabKey.wasPressedThisFrame) TogglePhone();
+        if (kb != null && state == State.Walking && kb.mKey.wasPressedThisFrame) ToggleMap();
         if (kb != null && ui.phone.IsOpen && kb.escapeKey.wasPressedThisFrame) TogglePhone();
         if (kb != null && state == State.Card && ui.interactionUI.gameObject.activeSelf && kb.escapeKey.wasPressedThisFrame)
         {
@@ -823,6 +864,15 @@ public class Campus3DGame : MonoBehaviour
 
     // ------------------------------------------------------------------ phone
 
+    // M: the phone's Map app (press again to put the phone away)
+    void ToggleMap()
+    {
+        if (ui.phone.ShowingMap) { ui.phone.Close(); return; }
+        bool wasOpen = ui.phone.IsOpen;
+        ui.phone.OpenMap();
+        if (!wasOpen && sfx != null) sfx.PhoneOpen();
+    }
+
     void TogglePhone()
     {
         if (ui.phone.IsOpen)
@@ -937,12 +987,11 @@ public class Campus3DGame : MonoBehaviour
         sb.Append("<b>Tomorrow</b>   ").Append(WeatherSystem.Name(weather.Tomorrow)).Append("  ").Append(weather.TomorrowTemp).Append("°C\n");
         sb.Append("<size=88%><color=#5A6270>").Append(weather.Tip(weather.Tomorrow)).Append("</color></size>\n\n");
         sb.Append("<b>Rain gear</b>\n");
-        sb.Append("Umbrella: ").Append(GearState(hasUmbrella, umbrellaOrdered)).Append("\n");
-        sb.Append("Raincoat: ").Append(GearState(hasRaincoat, raincoatOrdered)).Append("  <size=85%><color=#8A90A0>(for the e-bike)</color></size>");
+        sb.Append("Umbrella: ").Append(GearState(hasUmbrella, umbrellaOrdered)).Append("  <size=85%><color=#8A90A0>(also one-handed on the e-bike)</color></size>");
         if (wetness >= 1f) sb.Append("\n<color=#1A73C8>You are ").Append(Mathf.RoundToInt(wetness)).Append("% wet.</color>");
         snap.weatherText = sb.ToString();
         snap.canOrderUmbrella = !hasUmbrella && !umbrellaOrdered;
-        snap.canOrderRaincoat = !hasRaincoat && !raincoatOrdered;
+        snap.canOrderRaincoat = false;
     }
 
     static string GearState(bool owned, bool ordered)
@@ -999,7 +1048,6 @@ public class Campus3DGame : MonoBehaviour
             return;
         }
 
-        int feeGap = Milestones.TuitionDay(totalDays) - day;
         var jamie = friends.Find(x => x.id == "jamie");
         if (jamie != null)
         {
@@ -1010,8 +1058,6 @@ public class Campus3DGame : MonoBehaviour
                     Msg(jamie.name, Milestones.Name(exam) + "還有 " + gap + " 天。想一起複習的話，可以來圖書館階梯找我。", jamie.look.ShirtColor);
             }
         }
-        if (feeGap == 2)
-            Msg("CCU Admin", "Reminder: fees are due in 2 days. Please come to the Administration Building.", new Color(0.2f, 0.45f, 0.8f));
 
         if (!momHelped && stats.Money < 1500 && profile.id != "worker")
         {
@@ -1036,7 +1082,7 @@ public class Campus3DGame : MonoBehaviour
         {
             case "alex": return new[]
             {
-                "Bro the Da Chi chicken rice place has a new menu. We HAVE to go.",
+                "Bro the Big Eat Street chicken rice place has a new menu. We HAVE to go.",
                 "Did you take my charger again? Lol jk. ...unless?",
                 "Lost at pool to Kai again. That guy is a machine.",
                 "It's so hot today. Minxiong summer never ends."
@@ -1079,9 +1125,9 @@ public class Campus3DGame : MonoBehaviour
             if (player.riding) Dismount();
             else if (nearScooter && fuel > 0f && (!nearEBike || (scooter.root.position - pos).sqrMagnitude <= (ebike.position - pos).sqrMagnitude)) Mount();
             else if (nearEBike) MountEBike();
-            else if (nearScooter) ShowToast("Battery is flat! Charge it at the Charging Station on Da Chi Street.");
+            else if (nearScooter) ShowToast("Battery is flat! Charge it at the Charging Station on Big Eat Street.");
             else if (hasScooter && scooter != null) ShowToast("Your e-bike is parked " + NearestPlaceName(scooter.root.position) + ".   (Press B to bring it here.)");
-            else ShowToast("Press B to call an e-bike, or buy your own at the E-bike Shop on Da Chi Street.");
+            else ShowToast("Press B to call an e-bike, or buy your own at the E-bike Shop on Big Eat Street.");
         }
 
         if (!player.riding) { lastRidePos = pos; return; }
@@ -1108,7 +1154,7 @@ public class Campus3DGame : MonoBehaviour
         if (fuel <= 0f)
         {
             Dismount();
-            ShowToast("Battery is flat! Charge it at the Charging Station on Da Chi Street.");
+            ShowToast("Battery is flat! Charge it at the Charging Station on Big Eat Street.");
             return;
         }
 
@@ -1275,7 +1321,7 @@ public class Campus3DGame : MonoBehaviour
             scooter.root.position = player.transform.position + player.transform.right * 1.2f;
             scooter.root.rotation = Quaternion.Euler(0f, player.transform.eulerAngles.y, -6f);
             ShowToast("You bought an e-bike! Press F next to it to ride.");
-            Msg("E-bike Shop", "Thanks for your purchase! The Charging Station is farther down Da Chi Street, away from the main gate.", new Color(0.85f, 0.2f, 0.15f));
+            Msg("E-bike Shop", "Thanks for your purchase! The Charging Station is farther down Big Eat Street, away from the main gate.", new Color(0.85f, 0.2f, 0.15f));
         });
     }
 
@@ -1371,12 +1417,18 @@ public class Campus3DGame : MonoBehaviour
         {
             CloseCard();
             if (choice == null) return;
+            run.stallsTried.Add(shop.id);
+            if (run.stallsTried.Count >= StreetFoodMenus.Count) Unlock("foodie");
+            if (Current != null && Current.kind == "meal")
+            {
+                // food bought on Big Eat Street during a meal period counts as that meal
+                ApplyDayChoice(choice);
+                return;
+            }
             if (sfx != null) sfx.Click();
             moneyReason = shop.displayName;
             stats.Apply(choice.effect);
             RefreshUI();
-            run.stallsTried.Add(shop.id);
-            if (run.stallsTried.Count >= StreetFoodMenus.Count) Unlock("foodie");
             string fail = stats.CheckFail();
             if (fail != null) ShowEnding(fail);
         });
@@ -1466,7 +1518,7 @@ public class Campus3DGame : MonoBehaviour
         var ph = Current;
         if (ph == null) return;
 
-        if (ph.kind == "meal" || ph.kind == "work")
+        if (IsCardPhase(ph))
         {
             var options = new List<Choice>();
             Choice busRide = null;
@@ -1582,10 +1634,10 @@ public class Campus3DGame : MonoBehaviour
         }
 #endif
         if (gameAudio == null || player == null) return;
-        if (kb != null && kb.mKey.wasPressedThisFrame && state != State.Customize)
+        if (kb != null && kb.kKey.wasPressedThisFrame && state != State.Customize)   // M opens the map, so music is on K
         {
             gameAudio.musicOn = !gameAudio.musicOn;
-            ShowToast(gameAudio.musicOn ? "Music on  (M)" : "Music off  (M)");
+            ShowToast(gameAudio.musicOn ? "Music on  (K)" : "Music off  (K)");
         }
         bool walking = state == State.Walking;
         gameAudio.player = player.transform;
@@ -1644,7 +1696,7 @@ public class Campus3DGame : MonoBehaviour
     {
         if (state != State.Walking) return;
         var ph = Current;
-        if (ph == null || (ph.kind != "meal" && ph.kind != "work")) return;
+        if (!IsCardPhase(ph)) return;
         ApplyDayChoice(ph.card.choices[0]);
     }
 
@@ -1654,9 +1706,12 @@ public class Campus3DGame : MonoBehaviour
         var ph = Current;
         if (ph != null && ph.kind == "work")
         {
-            clock += WorkHours(c);
+            // the shift starts after the afternoon class, so a long shift pushes dinner and the evening later
+            clock = Mathf.Min(clock + WorkHours(c), 23.5f);
+            SetTimeOfDay(clock);
             run.workHours += WorkHours(c);
         }
+        else if (ph != null && ph.kind == "class" && c != ph.card.choices[0]) clock += 1.5f;   // a class takes an hour and a half
         else clock += 0.5f;   // a meal takes half an hour
         moneyReason = ph == null ? c.label : ph.kind == "work" ? "Part-time job (" + c.label + ")" : c.label + " (" + ph.label + ")";
         stats.Apply(c.effect);
@@ -1915,7 +1970,11 @@ public class Campus3DGame : MonoBehaviour
     int ComputeScore(bool survived, int daysLived)
     {
         int grade = survived ? stats.FinalGrade : stats.Grade;
-        int score = daysLived * 10 + grade * 3 + stats.Mood * 2 + stats.Energy + stats.Money / 200;
+        // Money counts against what you started with, so the three characters compete fairly
+        // (Renter NT$20,000 vs Working Student NT$5,000): keeping it all = 50, doubling it = 100 (max).
+        int start = Mathf.Max(1, profile.money);
+        int moneyScore = Mathf.RoundToInt(Mathf.Clamp((float)stats.Money / start, 0f, 2f) * 50f);
+        int score = daysLived * 10 + grade * 3 + stats.Mood * 2 + stats.Energy + moneyScore;
         if (survived) score += 200;
         foreach (var f in friends) score += f.friendship / 5;   // friends are worth up to +20 each
         return Mathf.Max(0, score);
@@ -1951,9 +2010,12 @@ public class Campus3DGame : MonoBehaviour
         int rank;
         var board = Leaderboard.Add(entry, out rank);
 
-        // which of the 13 endings did you get?
-        var ending = Endings.Pick(stats, profile, run, friends, survived);
-        bool newEnding = Achievements.MarkEnding(ending.id);
+        // every one of the 11 endings you qualify for this month (the first is the headline)
+        var endings = Endings.PickAll(stats, profile, run, friends, survived);
+        var ending = endings[0];
+        var isNew = new List<bool>();
+        foreach (var e in endings) isNew.Add(Achievements.MarkEnding(e.id));
+        bool newEnding = isNew[0];
         if (survived)
         {
             Unlock("survivor");
@@ -1969,11 +2031,26 @@ public class Campus3DGame : MonoBehaviour
         }
         if (Achievements.EndingCount >= 5) Unlock("collector");
 
-        ui.endingTitle.text = "<size=50%><color=#8A90A0>" + (survived ? "ENDING" : "GAME OVER") +
+        string header = !survived ? "GAME OVER" : endings.Count > 1 ? endings.Count + " ENDINGS UNLOCKED" : "ENDING";
+        ui.endingTitle.text = "<size=50%><color=#8A90A0>" + header +
                               (newEnding ? "   <color=#D4880F>NEW!</color>" : "") + "</color></size>\n" +
                               "<color=#" + ColorUtility.ToHtmlStringRGB(ending.color) + ">" + ending.title + "</color>";
 
+        // a long list of endings shrinks the text instead of running off the panel
+        ui.endingBody.enableAutoSizing = true;
+        ui.endingBody.fontSizeMax = 27f;
+        ui.endingBody.fontSizeMin = 15f;
+
         string summary = "<i>" + ending.epilogue + "</i>\n\n";
+        if (endings.Count > 1)
+        {
+            summary += "<b>Also unlocked:</b>\n";
+            for (int i = 1; i < endings.Count; i++)
+                summary += "<color=#" + ColorUtility.ToHtmlStringRGB(endings[i].color) + "><b>" + endings[i].title + "</b></color>" +
+                           (isNew[i] ? "  <color=#D4880F>NEW!</color>" : "") +
+                           "  <size=80%><i>" + endings[i].epilogue + "</i></size>\n";
+            summary += "\n";
+        }
         if (!survived) summary += failReason + "  (day " + daysLived + ")\n";
         summary += profile.displayName + "   Money NT$" + stats.Money + " (spent " + stats.TotalSpent + ")   Energy " + stats.Energy +
                    "   Grade " + finalGrade + "   Mood " + stats.Mood;
@@ -2126,7 +2203,7 @@ public class Campus3DGame : MonoBehaviour
     void ResetWeatherGear()
     {
         weather.StartNewGame();
-        hasUmbrella = hasRaincoat = umbrellaOrdered = raincoatOrdered = false;
+        hasUmbrella = umbrellaOrdered = false;
         wetness = 0f;
         umbrellaRainTime = 0f;
         soakedToday = false;
@@ -2142,12 +2219,6 @@ public class Campus3DGame : MonoBehaviour
             umbrellaOrdered = false;
             hasUmbrella = true;
             Msg("Shopee", "Your umbrella was delivered! You'll open it automatically when it rains.", ShopColor);
-        }
-        if (raincoatOrdered)
-        {
-            raincoatOrdered = false;
-            hasRaincoat = true;
-            Msg("Shopee", "Your raincoat was delivered! You'll wear it on the e-bike when it rains.", ShopColor);
         }
     }
 
@@ -2166,15 +2237,24 @@ public class Campus3DGame : MonoBehaviour
     void OrderItem(string item)
     {
         if (state != State.Walking || stats == null) return;
-        bool umbrella = item == "umbrella";
-        if (umbrella ? (hasUmbrella || umbrellaOrdered) : (hasRaincoat || raincoatOrdered)) return;
-        int price = umbrella ? umbrellaPrice : raincoatPrice;
+        if (item != "umbrella" || hasUmbrella || umbrellaOrdered) return;
+        int price = umbrellaPrice;
         if (stats.Money <= price) { ShowToast("Not enough money for that."); return; }
 
         if (sfx != null) sfx.Click();
         moneyReason = "Shopee: " + item;
         stats.Apply(new Effect { money = -price });
-        if (umbrella) umbrellaOrdered = true; else raincoatOrdered = true;
+        // on a rainy day you get it right away and use it as soon as it rains; otherwise it comes tomorrow morning
+        bool rainyToday = weather != null && WeatherSystem.HasRain(weather.Today);
+        if (rainyToday)
+        {
+            hasUmbrella = true;
+            RefreshUI();
+            Msg("Shopee", "Express delivery! Your umbrella (NT$" + price + ") is here - you'll open it whenever it rains, even on the e-bike.", ShopColor);
+            ShowToast("Got an umbrella!");
+            return;
+        }
+        umbrellaOrdered = true;
         RefreshUI();
         Msg("Shopee", "Order placed! Your " + item + " (NT$" + price + ") will be delivered tomorrow morning.", ShopColor);
     }
@@ -2191,7 +2271,9 @@ public class Campus3DGame : MonoBehaviour
         }
         bool raining = weather.RainingNow && !indoors;
         if (crowd != null) crowd.raining = weather.RainingNow;
-        bool showUmbrella = raining && hasUmbrella && !player.riding;
+        NpcUmbrella.Raining = weather.RainingNow;
+        if (NpcUmbrella.IsSheltered == null) NpcUmbrella.IsSheltered = world.IsIndoors;
+        bool showUmbrella = raining && hasUmbrella;   // riders hold it one-handed, like the NPCs
         if (umbrellaModel.gameObject.activeSelf != showUmbrella) umbrellaModel.gameObject.SetActive(showUmbrella);
         if (showUmbrella) HoldUmbrellaInHand();
 
@@ -2209,8 +2291,8 @@ public class Campus3DGame : MonoBehaviour
         bool storm = weather.Today == WeatherSystem.Kind.Storm;
         bool moving = player.Speed > 0.5f;
         float rate;                                           // % per second
-        if (player.riding) rate = hasRaincoat ? 1.2f : 9f;
-        else if (hasUmbrella) rate = storm ? 2.5f : 0f;       // the wind blows the rain under your umbrella
+        if (hasUmbrella) rate = storm ? 2.5f : (player.riding ? 1.2f : 0f);   // wind (or riding) blows rain under the umbrella
+        else if (player.riding) rate = 9f;
         else rate = moving ? 5f : 3f;
         if (storm) rate *= 1.4f;
 
@@ -2292,8 +2374,11 @@ public class Campus3DGame : MonoBehaviour
     // Right-click the Campus3DGame component in the Inspector while playing:
 #if UNITY_EDITOR
     // Shortcuts for presenting the game live. They exist only in the Unity editor, never in a build.
-    //   F1 library entrance   F2 fountain plaza   F3 billiards hall   F4 Da Chi Street
-    //   F5 storm on / off     F6 end the month now (ending screen)   F9 e-bike crash   F12 screenshot
+    //   F1 library entrance   F2 fountain plaza   F3 billiards hall   F4 Big Eat Street
+    //   F5 storm on / off     F6 end the month now (ending screen)   F7 next exam   F8 skip to the next day
+    //   F9 e-bike crash   F10 jump to where you need to go now (class, cafe, meal, event)   F11 screenshot burst
+    //   Shift+F6 end the month with a preset, a different one each press:
+    //            perfect month (5 endings) -> burnt-out month -> ordinary month -> ...
     void DemoKeys(Keyboard kb)
     {
         if (kb.f9Key.wasPressedThisFrame) DebugEBikeCrash();
@@ -2304,19 +2389,35 @@ public class Campus3DGame : MonoBehaviour
             if (stormy) DebugSunny(); else { DebugStorm(); hasUmbrella = true; }   // the demo storm comes with an umbrella
             ShowToast(stormy ? "Demo: clear weather" : "Demo: storm (umbrella in hand)");
         }
-        if (kb.f6Key.wasPressedThisFrame) DebugEndMonth();
+        if (kb.f6Key.wasPressedThisFrame)
+        {
+            if (kb.shiftKey.isPressed) { DemoEndMonthAs(demoPreset); demoPreset = (demoPreset + 1) % 3; }
+            else DebugEndMonth();
+        }
         if (kb.f7Key.wasPressedThisFrame) DemoNextExam();
+        if (kb.f8Key.wasPressedThisFrame) DemoSkipDay();
         if (player == null || player.riding) return;
         if (kb.f1Key.wasPressedThisFrame)
             DemoJump(CampusWorld.FountainPosition + new Vector3(-18f, 0.6f, 2f), -90f, "Library");
         if (kb.f2Key.wasPressedThisFrame)
             DemoJump(CampusWorld.FountainPosition + new Vector3(0f, 0.6f, -10f), 0f, "Fountain plaza");
         if (kb.f3Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Billiards, "Billiards hall");
-        if (kb.f4Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Qilixiang, "Da Chi Street");
+        if (kb.f4Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Qilixiang, "Big Eat Street");
+        if (kb.f10Key.wasPressedThisFrame) DemoJumpToObjective();
     }
 
     // F7: skip ahead to the evening of the next scheduled exam and stand at its venue.
     // The days in between are skipped, not played: only the morning of the exam day itself happens.
+    // Skips the rest of today and starts the next morning, as if you had gone to sleep now.
+    // (An exam still due today is skipped with it.)
+    void DemoSkipDay()
+    {
+        if (state != State.Walking || phases == null) return;
+        if (player.riding) Dismount();
+        if (day >= totalDays) { ShowToast("Demo: this is the last day"); return; }
+        NextDay();
+    }
+
     void DemoNextExam()
     {
         if (state != State.Walking || phases == null) return;
@@ -2363,6 +2464,12 @@ public class Campus3DGame : MonoBehaviour
         Debug.Log("Burst saved: burst_" + stamp + "_00..11");
     }
 
+    void DemoJumpToObjective()
+    {
+        foreach (var p in Targets()) { DemoJumpTo(p.id, p.displayName); return; }
+        ShowToast("Demo: nowhere to go right now");
+    }
+
     void DemoJumpTo(string placeId, string label)
     {
         var place = world.Get(placeId);
@@ -2404,6 +2511,24 @@ public class Campus3DGame : MonoBehaviour
         if (!Application.isPlaying || crowd == null || state != State.Walking) return;
         ebikeCrashToday = false;
         crowd.DebugRiderAtPlayer();
+    }
+
+    // Sets the stats to a preset and ends the month, to show the survive endings on demand.
+    //   0 perfect: Life Winner + Honor Roll + Campus Star + Saving Master + Workaholic
+    //   1 burnt out: Burnt Out only     2 ordinary: Just Getting By
+    static int demoPreset;
+
+    void DemoEndMonthAs(int preset)
+    {
+        if (!Application.isPlaying || profile == null || state == State.Ended) return;
+        bool perfect = preset == 0;
+        stats.Grade = perfect ? 95 : 65;
+        stats.Mood = perfect ? 85 : preset == 1 ? 20 : 60;
+        stats.Energy = perfect ? 80 : preset == 1 ? 15 : 60;
+        stats.Money = perfect ? profile.money : Mathf.RoundToInt(profile.money * 0.3f);
+        foreach (var f in friends) f.friendship = perfect ? 85 : 30;
+        run.workHours = perfect ? 100 : 10;
+        ShowEnding(null);
     }
 
     [ContextMenu("Debug: End The Month Now")]

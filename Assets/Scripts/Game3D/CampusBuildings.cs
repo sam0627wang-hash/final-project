@@ -83,7 +83,8 @@ public partial class CampusWorld
             Box("Stair tower mullion", site, new Vector3(-4.45f + mullion * 0.48f, 6.4f, 5.47f),
                 new Vector3(0.065f, 11.2f, 0.083f), CampusStone, false);
         Portico(site, 22f, 7.55f, 3.55f, 3.1f, 7, CampusStone);
-        CampusPaving(site, "Engineering entrance plaza", new Vector2(0f, 8.7f), new Vector2(25f, 7.6f), 0.006f);
+        // 0.014: clearly above the frontage sidewalk (0.006) and west footpath it overlaps, so the two don't flicker
+        CampusPaving(site, "Engineering entrance plaza", new Vector2(0f, 8.7f), new Vector2(25f, 7.6f), 0.014f);
         EntryGlass(site, 5.0f, 4.8f, 3.35f);
         RegisterCampusPlace(site, ComputerScience, "資工館", "進入資訊工程學系", new Vector3(0f, 0f, 9.75f), 13.1f);
     }

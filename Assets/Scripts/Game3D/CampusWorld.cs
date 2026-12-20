@@ -213,7 +213,7 @@ public partial class CampusWorld
             return "中正大學景觀大橋";
 
         if (Mathf.Abs(position.x) <= 7.8f && Mathf.Abs(position.z - (GateIslandZ - 5f)) <= 3.5f)
-            return "大吃街";
+            return "Big Eat Street";
 
         var point = new Vector2(position.x, position.z);
         if (GateParkingLot.Contains(point) || GateParkingWestBays.Contains(point))
@@ -249,6 +249,7 @@ public partial class CampusWorld
 
         // a simple classmate figure
         BuildPerson(go.transform);
+        go.AddComponent<NpcUmbrella>();
 
         var bang = Label3D(go.transform, pos + Vector3.up * 3.4f, "!", 40f, new Color(1f, 0.85f, 0.1f));
         bang.gameObject.AddComponent<Bob>();
@@ -286,6 +287,7 @@ public partial class CampusWorld
         go.transform.position = pos;
         go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         BuildPerson(go.transform, look);
+        go.AddComponent<NpcUmbrella>();
         label = Label3D(go.transform, pos + Vector3.up * 3.0f, displayName, 5f, Color.white);
         label.rectTransform.sizeDelta = new Vector2(20f, 4f);
 
@@ -305,6 +307,7 @@ public partial class CampusWorld
         go.transform.position = pos;
         go.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
         BuildPerson(go.transform);
+        go.AddComponent<NpcUmbrella>();
         var q = Label3D(go.transform, pos + Vector3.up * 3.0f, "?", 22f, new Color(0.75f, 0.6f, 1f));
         q.gameObject.AddComponent<Bob>();
 
@@ -1828,8 +1831,9 @@ public partial class CampusWorld
             var walkway = Box("Scenic Bridge Walkway", root, new Vector3(walkX, walkHeight - deckDepth * 0.5f, centerZ),
                 new Vector3(walkWidth, deckDepth, BridgeLength), stone, true);
             TextureBox(walkway, Surface.Paving, Color.white, 3.2f);
+            // top at 0.074: just above the roundabout's asphalt (0.062) so the two surfaces don't flicker
             Road("Scenic Bridge South Sidewalk Connection", new Vector3(side * 5.9f, 0f, MainGateZ - 2f),
-                new Vector2(3.8f, 4f), Surface.Paving, 0.012f);
+                new Vector2(3.8f, 4f), Surface.Paving, 0.024f);
 
             float paintY = roadHeight + 0.005f;
             float paintZ = centerZ + paintInset * 0.5f;
