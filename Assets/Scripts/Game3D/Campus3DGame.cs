@@ -68,6 +68,19 @@ public class Campus3DGame : MonoBehaviour
         return new Choice { label = label, effect = new Effect { money = -price, energy = energy, mood = mood } };
     }
 
+    static readonly Choice[] BreakfastMenu =
+    {
+        new Choice { label = "鐵板麵", effect = new Effect { money = -65, energy = 5, mood = 3 } },
+        new Choice { label = "奶茶", effect = new Effect { money = -30, energy = 2, mood = 3 } },
+        new Choice { label = "紅茶", effect = new Effect { money = -25, energy = 1, mood = 2 } }
+    };
+
+    internal static IReadOnlyList<Choice> FoodMenuFor(string id)
+    {
+        if (id == CampusWorld.BreakfastShop) return BreakfastMenu;
+        return StreetFoodMenus.TryGetValue(id, out var menu) ? menu.items : null;
+    }
+
     enum State { Select, Customize, Walking, Card, Minigame, Ended }
 
     class Phase
@@ -423,8 +436,6 @@ public class Campus3DGame : MonoBehaviour
         if (morningFare > 0) moneyReason = "Bus to campus";
         stats.Apply(new Effect { energy = -profile.dailyEnergyCost, money = -morningFare });
         rodeHomeToday = false;
-
-        if (sfx != null) sfx.Morning();   // the campus bell: a new day
 
         // today's weather, and anything ordered online yesterday
         weather.NewDay();
@@ -1346,13 +1357,7 @@ public class Campus3DGame : MonoBehaviour
 
     void OfferBreakfast(Place shop)
     {
-        var menu = new[]
-        {
-            new Choice { label = "鐵板麵", effect = new Effect { money = -65, energy = 5, mood = 3 } },
-            new Choice { label = "奶茶", effect = new Effect { money = -30, energy = 2, mood = 3 } },
-            new Choice { label = "紅茶", effect = new Effect { money = -25, energy = 1, mood = 2 } }
-        };
-        OpenFoodMenu(shop, "早餐菜單", "", menu, true, choice =>
+        OpenFoodMenu(shop, "早餐菜單", "", BreakfastMenu, true, choice =>
         {
             CloseCard();
             if (choice != null) ApplyDayChoice(choice);

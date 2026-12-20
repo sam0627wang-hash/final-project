@@ -9,6 +9,8 @@ public class Place : MonoBehaviour
     public string action;      // shown in the "[E] ..." prompt
     public Vector3 door;       // where the player has to stand
     public GameObject beacon;  // yellow marker shown when this place is a destination
+    public IndoorZone indoorZone;
+    public Vector3 indoorCounter;
     Rect buildingBounds;
 
     public string NearbyName => string.IsNullOrEmpty(buildingName) ? displayName : buildingName;

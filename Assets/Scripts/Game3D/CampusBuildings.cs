@@ -92,7 +92,7 @@ public partial class CampusWorld
     {
         var site = CampusSite("學生活動中心", ActivityCenter, Vector3.forward);
         var activityBrick = new Color32(177, 120, 98, 255);
-        CampusBlock(site, "Activity Center hall", new Vector2(0f, -5f), 21.5f, 7.3f, 7f, activityBrick, CampusStone, 2.1f);
+        CampusBlock(site, "Activity Center hall", new Vector2(0f, -5f), 21.5f, 7.3f, 7f, activityBrick, CampusStone, 2.1f, shopGroundFloor: true);
         CampusBlock(site, "West terrace wing", new Vector2(-8.5f, 0.1f), 4.5f, 7.6f, 5.7f, activityBrick, CampusStone);
         CampusBlock(site, "East terrace wing", new Vector2(8.25f, -0.5f), 5f, 7.9f, 7.2f, activityBrick, CampusStone);
         Box("Recessed upper hall", site, new Vector3(0f, 8.5f, -5.85f), new Vector3(14.2f, 3f, 4.8f), activityBrick, true);
@@ -136,7 +136,6 @@ public partial class CampusWorld
             Prim(PrimitiveType.Cylinder, "Round entrance column", site, new Vector3(side * 4.13f, 2.42f, 4.58f),
                 new Vector3(0.49f, 2.05f, 0.49f), CampusStone, true);
         Truss(site, 9.23f, 5.04f, 4.45f, 0.76f, 6, frame);
-        EntryGlass(site, -1.25f, 7.8f, 4.05f);
         RegisterCampusPlace(site, Cafeteria, "活動中心餐廳", "進入活動中心餐廳", new Vector3(0f, 0f, 7.05f), 10.9f);
     }
 
@@ -210,14 +209,16 @@ public partial class CampusWorld
     }
 
     void CampusBlock(Transform site, string name, Vector2 offset, float width, float depth, float height,
-                     Color wall, Color trim, float floorSpacing = 2.8f)
+                     Color wall, Color trim, float floorSpacing = 2.8f, bool shopGroundFloor = false)
     {
         var block = new GameObject(name).transform;
         block.SetParent(site, false);
         block.localPosition = new Vector3(offset.x, 0f, offset.y);
-        var walls = Box("Masonry", block, Vector3.up * (height * 0.5f), new Vector3(width, height, depth), wall, true);
+        float wallBottom = shopGroundFloor ? 3.6f : 0f;
+        var walls = Box("Masonry", block, Vector3.up * ((height + wallBottom) * 0.5f), new Vector3(width, height - wallBottom, depth), wall, true);
         TextureBox(walls, Surface.Concrete, Color.Lerp(wall, Color.white, 0.23f), 1.65f);
-        BuildFacade(block, walls.GetComponent<MeshFilter>().sharedMesh, width, depth, height, wall, trim, floorSpacing);
+        if (shopGroundFloor) BuildShopGroundShell(block, width, depth, wallBottom, wall);
+        BuildFacade(block, walls.GetComponent<MeshFilter>().sharedMesh, width, depth, height, wall, trim, floorSpacing, shopGroundFloor);
 
         Rect footprint = CampusFootprint(site, offset, new Vector2(width, depth));
         buildingRects.Add(footprint);

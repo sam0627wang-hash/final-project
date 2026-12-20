@@ -104,6 +104,7 @@ public partial class CampusWorld
         w.root = new GameObject("Campus").transform;
         w.BuildGround();
         w.BuildBuildings();
+        w.BuildShopInteriors();
         w.BuildDecor();
         w.BuildWalkGuides();
         w.eventSpots.AddRange(new[]
@@ -198,7 +199,8 @@ public partial class CampusWorld
 
     static void Check(Place p, Vector3 pos, ref Place best, ref float bestD)
     {
-        Vector3 d = p.door - pos;
+        Vector3 interaction = p.indoorZone != null && p.indoorZone.Contains(pos) ? p.indoorCounter : p.door;
+        Vector3 d = interaction - pos;
         d.y = 0f;
         float sq = d.sqrMagnitude;
         if (sq < bestD) { bestD = sq; best = p; }
@@ -559,10 +561,12 @@ public partial class CampusWorld
         const float scooterShopDistance = 151f;
         AddBuilding(ScooterShop, "E-bike Shop", "Enter the E-bike Shop", DaChiPoint(DaChiShopLine, scooterShopDistance - 2f), Vector3.left, 9, 8, 5,
             new Color(0.9f, 0.9f, 0.92f), new Color(0.85f, 0.2f, 0.15f));
-        for (int i = 0; i < 3; i++)   // e-bikes for sale out front
+        // Keep the showroom's entrance and the sidewalk in front of it clear.
+        float[] displayDistances = { scooterShopDistance + 0.40f, scooterShopDistance + 1.70f, scooterShopDistance - 4.80f };
+        for (int i = 0; i < displayDistances.Length; i++)
         {
             var display = BuildEBikeModel(root, new Color[] { new Color(0.9f, 0.2f, 0.2f), new Color(0.2f, 0.45f, 0.85f), new Color(0.95f, 0.95f, 0.92f) }[i]);
-            display.root.position = DaChiPoint(13.55f, scooterShopDistance + 0.25f - i * 1.2f);
+            display.root.position = DaChiPoint(13.55f, displayDistances[i]);
             display.root.rotation = Quaternion.Euler(0f, -115f, 0f);
             MakeParked(display);
         }
@@ -587,14 +591,8 @@ public partial class CampusWorld
             9f, 8f, 9f, wall, wall, entranceFromFacade: 2.9f);
         var front = shop.transform;
 
-        Box("Recessed storefront", front, new Vector3(0f, 1.59f, 4.17f), new Vector3(8.3f, 2.9f, 0.24f), recess, false);
-        Box("Warm shop window", front, new Vector3(0f, 1.72f, 4.31f), new Vector3(5.9f, 2.34f, 0.06f),
-            new Color32(153, 117, 69, 255), false);
-        for (int i = -2; i <= 2; i++)
-            Box("Storefront mullion", front, new Vector3(i * 1.45f, 1.72f, 4.36f), new Vector3(0.09f, 2.34f, 0.09f), wood, false);
-
         Box("Metal canopy", front, new Vector3(0f, 3.03f, 5f), new Vector3(8.9f, 0.18f, 2f), steel, true);
-        Box("Raised porch", front, new Vector3(0f, 0.11f, 5f), new Vector3(8.9f, 0.22f, 2f), steel, false);
+        Box("Raised porch", front, new Vector3(0f, 0.11f, 5f), new Vector3(8.9f, 0.22f, 2f), steel, true);
         foreach (float side in new[] { -1f, 1f })
             Box("Canopy support", front, new Vector3(side * 4.19f, 1.55f, 5.86f), new Vector3(0.12f, 2.9f, 0.12f), steel, true);
         Box("Porch handrail", front, new Vector3(2.59f, 1.07f, 5.88f), new Vector3(3.35f, 0.11f, 0.13f), wood, true);
@@ -646,11 +644,11 @@ public partial class CampusWorld
         Color ivory = new Color32(244, 234, 209, 255);
         var shop = BuildDaChiShop(Qilixiang, "七里香", "點飲料", center, Vector3.left, steel, null);
 
-        Box("Roll-up shutter", shop, new Vector3(0f, 1.44f, 3.72f), new Vector3(6.83f, 2.77f, 0.15f), sill, true);
-        for (int row = 0; row < 28; row++)
+        Box("Raised roll-up shutter", shop, new Vector3(0f, 2.69f, 3.72f), new Vector3(6.83f, 0.28f, 0.15f), sill, false);
+        for (int row = 0; row < 3; row++)
         {
             Color finish = Color.Lerp(shutter, sill, 0.36f * (1f - Mathf.InverseLerp(0.5f, 1.35f, row * 0.098f)));
-            Box("Roll-up shutter slat", shop, new Vector3(0f, 0.12f + row * 0.098f, 3.80f),
+            Box("Roll-up shutter slat", shop, new Vector3(0f, 2.60f + row * 0.098f, 3.80f),
                 new Vector3(6.82f, 0.087f, 0.043f), finish, false);
         }
         foreach (float side in new[] { -1f, 1f })
@@ -723,20 +721,21 @@ public partial class CampusWorld
             new Color32(71, 74, 67, 255), wood);
 
         Box("Curtain rail", shop, new Vector3(0f, 2.86f, 4.45f), new Vector3(6.7f, 0.075f, 0.075f), ink, false);
-        Box("Shop curtain", shop, new Vector3(-1.95f, 2.21f, 4.45f), new Vector3(2.7f, 1.28f, 0.05f), cloth, false);
-        Box("Dessert curtain", shop, new Vector3(1.43f, 2.24f, 4.45f), new Vector3(3.8f, 1.22f, 0.05f), cloth, false);
-        StorefrontText(shop, "清\n火\n堂", new Vector3(-1.95f, 2.21f, 4.49f), new Vector2(2.6f, 1.25f), 4.2f).color = ink;
-        StorefrontText(shop, "嫩仙草", new Vector3(1.43f, 2.24f, 4.49f), new Vector2(3.7f, 1.15f), 7.3f).color = ink;
+        Box("Shop curtain", shop, new Vector3(-2.44f, 2.21f, 4.45f), new Vector3(1.95f, 1.28f, 0.05f), cloth, false);
+        Box("Dessert curtain", shop, new Vector3(2.38f, 2.24f, 4.45f), new Vector3(2.05f, 1.22f, 0.05f), cloth, false);
+        StorefrontText(shop, "清\n火\n堂", new Vector3(-2.44f, 2.21f, 4.49f), new Vector2(1.85f, 1.25f), 4.2f).color = ink;
+        StorefrontText(shop, "嫩仙草", new Vector3(2.38f, 2.24f, 4.49f), new Vector2(1.95f, 1.15f), 5.7f).color = ink;
 
+        var service = shop.Find("Original service counter");
         for (int slat = 0; slat < 25; slat++)
-            Box("Timber counter slat", shop, new Vector3((slat - 12) * 0.27f, 0.55f, 3.79f),
+            Box("Timber counter slat", service, new Vector3((slat - 12) * 0.27f, 0.55f, 3.79f),
                 new Vector3(0.19f, 0.86f, 0.055f), new Color32(160, 122, 83, 255), false);
         for (int bowl = 0; bowl < 3; bowl++)
         {
             float x = 0.9f + bowl * 0.61f;
-            Prim(PrimitiveType.Sphere, "Porcelain bowl", shop, new Vector3(x, 1.19f, 3.44f),
+            Prim(PrimitiveType.Sphere, "Porcelain bowl", service, new Vector3(x, 1.19f, 3.44f),
                 new Vector3(0.43f, 0.24f, 0.43f), cloth, false);
-            Prim(PrimitiveType.Cylinder, "Grass jelly", shop, new Vector3(x, 1.28f, 3.44f),
+            Prim(PrimitiveType.Cylinder, "Grass jelly", service, new Vector3(x, 1.28f, 3.44f),
                 new Vector3(0.36f, 0.018f, 0.36f), ink, false);
         }
     }
@@ -756,16 +755,17 @@ public partial class CampusWorld
         Box("White roof sign", shop, new Vector3(0f, 4.03f, 3.39f), new Vector3(6.1f, 1.12f, 0.16f), paper, false);
         StorefrontText(shop, "阿湯哥", new Vector3(0f, 4.21f, 3.49f), new Vector2(5.9f, 0.66f), 9f).color = ink;
         StorefrontText(shop, "爆漿湯包專賣店", new Vector3(0f, 3.77f, 3.49f), new Vector2(5.9f, 0.32f), 4.2f).color = ink;
-        Box("Kitchen splashback", shop, new Vector3(0f, 1.86f, 1.18f), new Vector3(6.7f, 1.1f, 0.085f), steel, false);
+        var service = shop.Find("Original service counter");
+        Box("Kitchen splashback", service, new Vector3(0f, 1.86f, 1.18f), new Vector3(6.7f, 1.1f, 0.085f), steel, false);
         for (int steamer = 0; steamer < 3; steamer++)
         {
             float x = (steamer - 1) * 0.96f;
             float top = 1.39f + steamer * 0.12f;
-            Prim(PrimitiveType.Cylinder, "Bamboo steamer", shop, new Vector3(x, (1.11f + top) * 0.5f, 3.36f),
+            Prim(PrimitiveType.Cylinder, "Bamboo steamer", service, new Vector3(x, (1.11f + top) * 0.5f, 3.36f),
                 new Vector3(0.74f, (top - 1.11f) * 0.5f, 0.74f), bamboo, false);
-            Prim(PrimitiveType.Cylinder, "Steamer lid", shop, new Vector3(x, top, 3.36f),
+            Prim(PrimitiveType.Cylinder, "Steamer lid", service, new Vector3(x, top, 3.36f),
                 new Vector3(0.78f, 0.04f, 0.78f), new Color32(223, 190, 131, 255), false);
-            Box("Lid handle", shop, new Vector3(x, top + 0.075f, 3.36f), new Vector3(0.19f, 0.08f, 0.11f), bamboo, false);
+            Box("Lid handle", service, new Vector3(x, top + 0.075f, 3.36f), new Vector3(0.19f, 0.08f, 0.11f), bamboo, false);
         }
     }
 
@@ -778,15 +778,13 @@ public partial class CampusWorld
 
         Box("Green fascia", shop, new Vector3(0f, 3.14f, 4.77f), new Vector3(7.4f, 0.78f, 0.115f), green, false);
         StorefrontText(shop, "TEA'S 原味", new Vector3(0f, 3.14f, 4.84f), new Vector2(7.1f, 0.73f), 9f).color = cream;
-        Box("Tea menu board", shop, new Vector3(0f, 2.43f, 2.01f), new Vector3(5.8f, 0.58f, 0.1f), cream, false);
-        StorefrontText(shop, "甘蔗青茶　　古早味鮮奶茶", new Vector3(0f, 2.43f, 2.07f),
-            new Vector2(5.65f, 0.52f), 3.8f).color = darkGreen;
+        var service = shop.Find("Original service counter");
         for (int cup = 0; cup < 4; cup++)
         {
             float x = -2.5f + cup * 0.31f;
-            Prim(PrimitiveType.Cylinder, "Paper cup", shop, new Vector3(x, 1.27f, 3.46f),
+            Prim(PrimitiveType.Cylinder, "Paper cup", service, new Vector3(x, 1.27f, 3.46f),
                 new Vector3(0.23f, 0.16f, 0.23f), cream, false);
-            Prim(PrimitiveType.Cylinder, "Cup lid", shop, new Vector3(x, 1.43f, 3.46f),
+            Prim(PrimitiveType.Cylinder, "Cup lid", service, new Vector3(x, 1.43f, 3.46f),
                 new Vector3(0.25f, 0.025f, 0.25f), green, false);
         }
     }
@@ -797,8 +795,6 @@ public partial class CampusWorld
         Color steel = new Color32(151, 155, 151, 255);
         Box("Concrete floor", shop, new Vector3(0f, 0.035f, 0f), new Vector3(7.4f, 0.07f, 7.6f), steel, false);
         Box("Rear wall", shop, new Vector3(0f, 1.54f, -3.7f), new Vector3(7.4f, 3.08f, 0.2f), frame, true);
-        if (counter.HasValue)
-            Box("Kitchen partition", shop, new Vector3(0f, 1.54f, 1.1f), new Vector3(7.1f, 3.08f, 0.18f), frame, true);
         foreach (float side in new[] { -1f, 1f })
             Box("Side wall", shop, new Vector3(side * 3.6f, 1.54f, 0f), new Vector3(0.2f, 3.08f, 7.6f), frame, true);
 
@@ -809,8 +805,9 @@ public partial class CampusWorld
         Box("Canopy gutter", shop, new Vector3(0f, 3.06f, 4.72f), new Vector3(7.66f, 0.14f, 0.14f), steel, false);
         if (counter is Color counterColor)
         {
-            Box("Counter base", shop, new Vector3(0f, 0.56f, 3.42f), new Vector3(7.05f, 1.12f, 0.7f), counterColor, true);
-            Box("Counter top", shop, new Vector3(0f, 1.07f, 3.42f), new Vector3(7.17f, 0.08f, 0.77f), steel, false);
+            var service = CreateServiceCounter(shop);
+            Box("Counter base", service, new Vector3(0f, 0.56f, 3.42f), new Vector3(7.05f, 1.12f, 0.7f), counterColor, true);
+            Box("Counter top", service, new Vector3(0f, 1.12f, 3.42f), new Vector3(7.17f, 0.08f, 0.77f), steel, false);
         }
 
         Rect footprint = CampusFootprint(shop, Vector2.zero, new Vector2(7.4f, 7.6f));
@@ -864,17 +861,21 @@ public partial class CampusWorld
             light.range = 4.5f;
         }
 
-        Box("Counter cabinet", stall, new Vector3(0f, 0.62f, 3.46f), new Vector3(6.45f, 1.22f, 1.05f), frame, true);
-        Box("Stainless counter top", stall, new Vector3(0f, 1.25f, 3.43f), new Vector3(6.58f, 0.09f, 1.16f), steel, false);
-        Prim(PrimitiveType.Cube, "Blue illuminated sign", stall, new Vector3(0f, 0.66f, 4.01f),
+        var service = CreateServiceCounter(stall);
+        Box("Counter cabinet", service, new Vector3(0f, 0.62f, 3.46f), new Vector3(6.45f, 1.22f, 1.05f), frame, true);
+        Box("Stainless counter top", service, new Vector3(0f, 1.25f, 3.43f), new Vector3(6.58f, 0.09f, 1.16f), steel, false);
+        Prim(PrimitiveType.Cube, "Blue illuminated sign", service, new Vector3(0f, 0.66f, 4.01f),
             new Vector3(6.25f, 0.98f, 0.08f), new Color32(20, 48, 143, 255), false, true);
-        var title = StorefrontText(stall, "中正雞場鹽酥雞", new Vector3(0f, 0.84f, 4.06f), new Vector2(6.1f, 0.54f), 7.3f);
+        var title = StorefrontText(service, "中正雞場鹽酥雞", new Vector3(0f, 0.84f, 4.06f), new Vector2(6.1f, 0.54f), 7.3f);
         title.textWrappingMode = TextWrappingModes.NoWrap;
         title.color = new Color32(221, 54, 31, 255);
         title.outlineColor = new Color32(255, 242, 205, 255);
         title.outlineWidth = 0.16f;
-        StorefrontText(stall, "香香酥酥・不油膩・每日換油", new Vector3(0f, 0.41f, 4.06f),
+        StorefrontText(service, "香香酥酥・不油膩・每日換油", new Vector3(0f, 0.41f, 4.06f),
             new Vector2(6.1f, 0.32f), 4.25f).color = new Color32(232, 228, 120, 255);
+        Prim(PrimitiveType.Cube, "Chicken stall fascia", stall, new Vector3(0f, 3.42f, 4.25f),
+            new Vector3(6.64f, 0.62f, 0.13f), new Color32(20, 48, 143, 255), false, true);
+        StorefrontText(stall, "中正雞場鹽酥雞", new Vector3(0f, 3.42f, 4.34f), new Vector2(6.42f, 0.54f), 7.3f).color = new Color32(255, 229, 155, 255);
 
         Color[] ingredients =
         {
@@ -884,19 +885,19 @@ public partial class CampusWorld
         for (int tray = 0; tray < 8; tray++)
         {
             float x = (tray - 3.5f) * 0.74f;
-            Box("Display tray", stall, new Vector3(x, 1.34f, 3.48f), new Vector3(0.68f, 0.09f, 0.68f), steel, false);
-            Box("Tray label", stall, new Vector3(x, 1.35f, 3.83f), new Vector3(0.42f, 0.09f, 0.025f), bulb, false);
+            Box("Display tray", service, new Vector3(x, 1.34f, 3.48f), new Vector3(0.68f, 0.09f, 0.68f), steel, false);
+            Box("Tray label", service, new Vector3(x, 1.35f, 3.83f), new Vector3(0.42f, 0.09f, 0.025f), bulb, false);
             for (int piece = 0; piece < 6; piece++)
             {
                 Vector3 pos = new Vector3(x + (piece % 3 - 1) * 0.17f, 1.43f, 3.33f + (piece / 3) * 0.25f);
-                var food = Prim(PrimitiveType.Sphere, "Tray ingredient", stall, pos,
+                var food = Prim(PrimitiveType.Sphere, "Tray ingredient", service, pos,
                     new Vector3(0.18f, 0.12f + (piece % 3) * 0.02f, 0.21f), ingredients[(tray / 2) % ingredients.Length], false);
                 food.transform.localRotation = Quaternion.Euler(0f, 23f * (piece + tray), 0f);
             }
         }
 
         var owner = new GameObject("鹽酥雞攤老闆").transform;
-        owner.SetParent(stall, false);
+        owner.SetParent(service, false);
         owner.localPosition = new Vector3(0.35f, 0.055f, 2.26f);
         owner.localRotation = Quaternion.Euler(0f, -12f, 0f);
         BuildPerson(owner, new PlayerAppearance(skin: 2, hairStyle: 0, hairColor: 0,
@@ -926,17 +927,23 @@ public partial class CampusWorld
         buildingAreas.Add(new Rect(center.x - ex, center.z - ez, ex * 2f, ez * 2f));
         if (register) buildingRects.Add(new Rect(center.x - ex + 2.5f, center.z - ez + 2.5f, (ex - 2.5f) * 2f, (ez - 2.5f) * 2f));
 
-        var walls = Box("Walls", t, new Vector3(0, height / 2f, 0), new Vector3(width, height, depth), wall, true);
+        bool openShop = id == BreakfastShop || id == Restaurant || id == Workplace || id == ScooterShop;
+        float wallBottom = openShop ? 3.2f : 0f;
+        var walls = Box("Walls", t, new Vector3(0, (height + wallBottom) / 2f, 0), new Vector3(width, height - wallBottom, depth), wall, true);
         Mesh cube = walls.GetComponent<MeshFilter>().sharedMesh;
         TextureBox(walls, Surface.Concrete, Color.Lerp(wall, Color.white, 0.38f), 3.5f);
         var roofSlab = Box("Roof", t, new Vector3(0, height + 0.25f, 0), new Vector3(width + 0.6f, 0.5f, depth + 0.6f), roof, true);
         TextureBox(roofSlab, Surface.Concrete, Color.Lerp(roof, Color.white, 0.22f), 3.5f);
-        Box("Concrete plinth", t, new Vector3(0f, 0.24f, 0f),
-            new Vector3(width + 0.1f, 0.48f, depth + 0.1f), Color.Lerp(wall, Color.gray, 0.57f), false);
-        Box("Door", t, new Vector3(0, 1.3f, depth / 2f + 0.05f), new Vector3(2.2f, 2.6f, 0.2f), new Color(0.3f, 0.22f, 0.18f), false);
+        if (openShop) BuildShopGroundShell(t, width, depth, wallBottom, wall);
+        else
+        {
+            Box("Concrete plinth", t, new Vector3(0f, 0.24f, 0f),
+                new Vector3(width + 0.1f, 0.48f, depth + 0.1f), Color.Lerp(wall, Color.gray, 0.57f), false);
+            Box("Door", t, new Vector3(0, 1.3f, depth / 2f + 0.05f), new Vector3(2.2f, 2.6f, 0.2f), new Color(0.3f, 0.22f, 0.18f), false);
+        }
         Box("Awning", t, new Vector3(0, 2.9f, depth / 2f + 0.6f), new Vector3(3.4f, 0.15f, 1.2f), roof, true);   // collider: keeps the camera out of it (it's above head height)
 
-        BuildFacade(t, cube, width, depth, height, wall, roof);
+        BuildFacade(t, cube, width, depth, height, wall, roof, openGroundFloor: openShop);
 
         Vector3 door = center + facing * (depth / 2f + entranceFromFacade);
         door.y = 0f;
@@ -945,7 +952,7 @@ public partial class CampusWorld
         return place;
     }
 
-    void BuildFacade(Transform building, Mesh cube, float width, float depth, float height, Color wall, Color roof, float floorSpacing = 2.8f)
+    void BuildFacade(Transform building, Mesh cube, float width, float depth, float height, Color wall, Color roof, float floorSpacing = 2.8f, bool openGroundFloor = false)
     {
         var frames = new List<CombineInstance>();
         var clearGlass = new List<CombineInstance>();
@@ -963,7 +970,7 @@ public partial class CampusWorld
                 for (int column = 0; column < columns; column++)
                 {
                     float x = -span * 0.5f + (column + 0.5f) * span / columns;
-                    if (side == 0 && floor == 0 && Mathf.Abs(x) < 1.8f) continue;
+                    if (side == 0 && floor == 0 && (openGroundFloor || Mathf.Abs(x) < 1.8f)) continue;
                     var pane = new Vector3(x, y, faceDepth);
                     AddFacadePiece(frames, cube, facing, pane + Vector3.forward * 0.055f, new Vector3(1.75f, 1.42f, 0.16f));
                     AddFacadePiece(frames, cube, facing, pane + new Vector3(0f, -0.73f, 0.135f), new Vector3(1.92f, 0.12f, 0.28f));

@@ -158,8 +158,7 @@ public partial class CampusWorld
         Color window = new Color32(60, 86, 84, 255);
         Color metal = new Color32(193, 189, 168, 255);
 
-        Box("Dining room back screen", shop, new Vector3(0f, 1.53f, -0.68f), new Vector3(7.1f, 2.98f, 0.15f), dark, true);
-        Box("Door threshold", shop, new Vector3(0f, 0.08f, 3.83f), new Vector3(6.85f, 0.16f, 0.78f), metal, false);
+        Box("Door threshold", shop, new Vector3(0f, 0.04f, 3.83f), new Vector3(6.85f, 0.08f, 0.78f), metal, true);
         Box("Front sign panel", shop, new Vector3(0f, 3.76f, 4.57f), new Vector3(7.24f, 1.27f, 0.17f),
             fascia, false).GetComponent<Renderer>().sharedMaterial = Mats.Get(fascia, true);
         var title = StorefrontText(shop, name, new Vector3(0f, 3.96f, 4.67f), new Vector2(7.04f, 0.69f), name.Length > 6 ? 7.9f : 10.7f);
@@ -185,22 +184,15 @@ public partial class CampusWorld
         if (id == OrientalBreakfast)
             Box("Green tiled entrance step", shop, new Vector3(0f, 0.098f, 4.01f),
                 new Vector3(6.97f, 0.195f, 0.72f), frame, false);
-        for (int bay = -1; bay <= 1; bay++)
+        foreach (int bay in new[] { -1, 1 })
         {
             float x = bay * 2.24f;
-            Box("Streetfront window frame", shop, new Vector3(x, 1.42f, 3.72f), new Vector3(2.21f, 2.68f, 0.18f), frame, false);
-            if (bay != 0)
-            {
-                Box("Streetfront dark glass", shop, new Vector3(x, 1.73f, 3.82f), new Vector3(1.99f, 1.80f, 0.046f), window, false);
-                Box("Window bottom panel", shop, new Vector3(x, 0.57f, 3.85f), new Vector3(1.98f, 0.52f, 0.10f), Color.Lerp(fascia, frame, 0.58f), false);
-            }
-            else
-            {
-                Box("Recessed shop doorway", shop, new Vector3(x, 1.39f, 3.82f), new Vector3(1.98f, 2.53f, 0.046f), dark, false);
-                Box("Glass entrance door", shop, new Vector3(0.54f, 1.39f, 3.85f), new Vector3(0.79f, 2.42f, 0.043f), window, false);
-            }
+            Box("Streetfront window frame", shop, new Vector3(x, 1.42f, 3.72f), new Vector3(2.21f, 2.68f, 0.18f), frame, true);
+            Box("Streetfront dark glass", shop, new Vector3(x, 1.73f, 3.82f), new Vector3(1.99f, 1.80f, 0.046f), window, false);
+            Box("Window bottom panel", shop, new Vector3(x, 0.57f, 3.85f), new Vector3(1.98f, 0.52f, 0.10f), Color.Lerp(fascia, frame, 0.58f), false);
             Box("Aluminium frame mullion", shop, new Vector3(x + 0.13f, 1.43f, 3.86f), new Vector3(0.063f, 2.52f, 0.064f), metal, false);
         }
+        Box("Open doorway header", shop, new Vector3(0f, 2.67f, 3.72f), new Vector3(2.27f, 0.22f, 0.18f), frame, false);
 
         foreach (float side in new[] { -1f, 1f })
         {

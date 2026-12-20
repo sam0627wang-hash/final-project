@@ -703,6 +703,7 @@ public class IndoorZone : MonoBehaviour
         Vector3 local = site.InverseTransformPoint(pos);
         bool near = new Vector2(local.x, local.z).magnitude < 42f;
         if (interior != null && interior.activeSelf != near) interior.SetActive(near);
+        if (doorLeaves.Length == 0) return;
 
         // automatic doors
         float toDoor = new Vector2(local.x - doorCenter.x, local.z - doorCenter.z).magnitude;
@@ -722,7 +723,13 @@ public class IndoorZone : MonoBehaviour
     {
         inside = now;
         foreach (var r in hide)
-            if (r != null) r.enabled = !now;
+            if (r != null)
+            {
+                // TextMeshPro can re-enable its renderer when rebuilding the text mesh.
+                // Deactivate exterior lettering for the duration of the indoor view.
+                if (r.GetComponent<TMPro.TextMeshPro>() != null) r.gameObject.SetActive(!now);
+                r.enabled = !now;
+            }
         for (int i = 0; i < cameraBlockers.Length; i++)
             if (cameraBlockers[i] != null) cameraBlockers[i].gameObject.layer = now ? 2 : layers[i];
     }

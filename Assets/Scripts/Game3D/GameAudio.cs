@@ -236,17 +236,6 @@ public static class Synth
         return Make("door", b);
     });
 
-    public static AudioClip Morning() => Cached("morning", () =>
-    {
-        // a campus bell: four notes of the Westminster quarters
-        var b = Buffer(3.4f);
-        float[] bell = { 1f, 0f, 0.6f, 0f, 0.35f, 0f, 0.2f };
-        int[] notes = { 76, 72, 74, 67 };
-        for (int i = 0; i < notes.Length; i++)
-            AddTone(b, Mathf.RoundToInt(i * 0.55f * Rate), Midi(notes[i]), 1.8f, 0.3f, 2.2f, bell, 0.003f);
-        return Make("morning", b);
-    });
-
     public static AudioClip Thunder(int variant) => Cached("thunder" + variant, () =>
     {
         var b = Buffer(4f, 22050);
@@ -303,7 +292,7 @@ public static class Synth
         return MakeLoop("rain", b, 0.5f, rate);
     });
 
-    public static AudioClip BirdsLoop() => Cached("birds", () =>
+    public static AudioClip WindLoop() => Cached("wind", () =>
     {
         const int rate = 22050;
         var b = Buffer(14.5f, rate);
@@ -315,30 +304,9 @@ public static class Synth
             float n = (float)(r.NextDouble() * 2.0 - 1.0);
             wind += (n - wind) * 0.01f;
             wind2 += (wind - wind2) * 0.02f;
-            b[i] = wind2 * 3.5f * (0.6f + 0.4f * Mathf.Sin(t * 0.7f));   // a soft breeze under it
+            b[i] = wind2 * 3.5f * (0.6f + 0.4f * Mathf.Sin(t * 0.7f));
         }
-        float time = 0.3f;
-        while (time < 13.8f)
-        {
-            int chirps = 1 + r.Next(4);
-            float baseF = 2600f + (float)r.NextDouble() * 2200f;
-            for (int c = 0; c < chirps; c++)
-            {
-                int start = Mathf.RoundToInt((time + c * 0.11f) * rate);
-                float len = 0.05f + (float)r.NextDouble() * 0.06f;
-                float sweep = (float)r.NextDouble() * 1400f - 400f;
-                int n = Mathf.RoundToInt(len * rate);
-                float phase = 0f;
-                for (int k = 0; k < n && start + k < b.Length; k++)
-                {
-                    float u = k / (float)n;
-                    phase += 2f * Mathf.PI * (baseF + sweep * u) / rate;
-                    b[start + k] += Mathf.Sin(phase) * Mathf.Sin(Mathf.PI * u) * 0.22f;
-                }
-            }
-            time += 0.4f + (float)r.NextDouble() * 1.4f;
-        }
-        return MakeLoop("birds", b, 0.5f, rate);
+        return MakeLoop("wind", b, 0.5f, rate);
     });
 
     public static AudioClip CricketsLoop() => Cached("crickets", () =>
@@ -481,7 +449,7 @@ public class GameAudio : MonoBehaviour
     [System.NonSerialized] public bool indoors, raining, storm, riding, walking, night;
     [System.NonSerialized] public float playerSpeed, rideSpeed;
 
-    AudioSource music, birds, crickets, room, rain, engine, steps;
+    AudioSource music, wind, crickets, room, rain, engine, steps;
     float stepDistance;
     Vector3 lastPos;
     int stepVariant;
@@ -498,7 +466,7 @@ public class GameAudio : MonoBehaviour
     {
         Instance = this;
         music = Loop("Music", Synth.MusicLoop());
-        birds = Loop("Birds", Synth.BirdsLoop());
+        wind = Loop("Wind", Synth.WindLoop());
         crickets = Loop("Crickets", Synth.CricketsLoop());
         room = Loop("Room tone", Synth.RoomToneLoop());
         rain = Loop("Rain", Synth.RainLoop());
@@ -530,7 +498,7 @@ public class GameAudio : MonoBehaviour
         bool outside = !indoors;
 
         Fade(music, musicOn ? musicVolume : 0f, k);
-        Fade(birds, outside && !night && !raining ? ambienceVolume * 0.8f : 0f, k);
+        Fade(wind, outside && !night && !raining ? ambienceVolume * 0.8f : 0f, k);
         Fade(crickets, outside && night && !raining ? ambienceVolume * 0.7f : 0f, k);
         Fade(room, indoors ? ambienceVolume * 0.5f : 0f, k);
         Fade(rain, raining ? ambienceVolume * (indoors ? 0.35f : storm ? 1.25f : 0.9f) : 0f, k);

@@ -44,5 +44,4 @@ public class SoundFx : MonoBehaviour
     public void Page() { Play(Synth.Page(), 0.8f); }
     public void Crash() { Play(Synth.Crash()); }
     public void Bell() { Play(Synth.Bell(), 0.7f); }
-    public void Morning() { Play(Synth.Morning(), 0.55f); }
 }
