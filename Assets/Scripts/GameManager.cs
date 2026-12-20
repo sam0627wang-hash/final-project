@@ -135,8 +135,7 @@ public class GameManager : MonoBehaviour
         {
             case Milestones.Kind.LinearAlgebra:
             case Milestones.Kind.Calculus:
-            case Milestones.Kind.Programming:
-            case Milestones.Kind.Final:   ev = Milestones.Exam(milestone, stats); break;
+            case Milestones.Kind.Programming: ev = Milestones.Exam(milestone, stats); break;
             case Milestones.Kind.Tuition: ev = Milestones.Tuition(profile); break;
             default:
                 ev = database.DrawFollowUp(flags);   // yesterday's choices come back to haunt you
@@ -174,17 +173,30 @@ public class GameManager : MonoBehaviour
         if (!string.IsNullOrEmpty(choice.sets) && (choice.setChance <= 0 || Random.Range(0, 100) < choice.setChance))
             flags.Add(choice.sets);
 
-        RefreshUI();
-
         string fail = stats.CheckFail();
+        int? examGrade = null;
+        var milestone = Milestones.Today(day, totalDays);
+        if (fail == null && Milestones.IsExam(milestone))
+        {
+            fail = stats.CompleteExam(Milestones.Name(milestone));
+            if (fail == null) examGrade = stats.LastExamGrade;
+            else if (outcome != null && !string.IsNullOrEmpty(outcome.text))
+                fail = outcome.text + "\n" + fail;
+        }
+        RefreshUI(examGrade);
         if (fail != null) { ShowEnding(fail); return; }
 
-        if (outcome != null && !string.IsNullOrEmpty(outcome.text))
+        if (examGrade.HasValue || (outcome != null && !string.IsNullOrEmpty(outcome.text)))
         {
-            string body = outcome.text;
-            string effectLine = EffectText.Format(outcome.effect, cardUI.resultGainColor, cardUI.resultLossColor);
-            if (effectLine != "") body += "\n\n" + effectLine;
-            cardUI.ShowResult(ResultTitle(outcome.effect), body, NextDay);
+            string body = outcome != null ? outcome.text : "";
+            if (outcome != null)
+            {
+                string effectLine = EffectText.Format(outcome.effect, cardUI.resultGainColor, cardUI.resultLossColor);
+                if (effectLine != "") body += "\n\n" + effectLine;
+            }
+            if (examGrade.HasValue) body += "\n\n" + Milestones.PassedExamText(examGrade.Value);
+            string title = examGrade.HasValue ? "考試及格" : ResultTitle(outcome.effect);
+            cardUI.ShowResult(title, body.Trim(), NextDay);
         }
         else
         {
@@ -220,10 +232,10 @@ public class GameManager : MonoBehaviour
 
     // ---------------------------------------------------------------- UI
 
-    void RefreshUI()
+    void RefreshUI(int? examGrade = null)
     {
         string text = profile.displayName + "   Day " + Mathf.Min(day, totalDays) + " / " + totalDays;
-        string countdown = Milestones.Countdown(day, totalDays);
+        string countdown = Milestones.Countdown(day, totalDays, examGrade.HasValue);
         if (countdown != "") text += "   |   " + countdown;
         dayText.text = text;
 
@@ -236,7 +248,7 @@ public class GameManager : MonoBehaviour
         {
             int dMoney = stats.Money - shownMoney;
             int dEnergy = stats.Energy - shownEnergy;
-            int dGrade = stats.Grade - shownGrade;
+            int dGrade = (examGrade ?? stats.Grade) - shownGrade;
             int dMood = stats.Mood - shownMood;
 
             moneyBar.PopDelta(dMoney);
@@ -277,7 +289,8 @@ public class GameManager : MonoBehaviour
 
     int ComputeScore(bool survived, int daysLived)
     {
-        int score = daysLived * 10 + stats.Grade * 3 + stats.Mood * 2 + stats.Energy + stats.Money / 200;
+        int grade = survived ? stats.FinalGrade : stats.Grade;
+        int score = daysLived * 10 + grade * 3 + stats.Mood * 2 + stats.Energy + stats.Money / 200;
         if (survived) score += 200;
         return Mathf.Max(0, score);
     }
@@ -313,8 +326,8 @@ public class GameManager : MonoBehaviour
         else
         {
             string title;
-            if (stats.Grade >= 80 && stats.Mood >= 60) title = "Life Winner";
-            else if (stats.Grade >= 80) title = "Overachiever (a bit tired)";
+            if (stats.FinalGrade >= 80 && stats.Mood >= 60) title = "Life Winner";
+            else if (stats.FinalGrade >= 80) title = "Overachiever (a bit tired)";
             else if (stats.Mood >= 80) title = "Happy-Go-Lucky";
             else if (stats.Money >= 5000) title = "Frugal Master";
             else title = "Made It Through the Month";
@@ -323,7 +336,7 @@ public class GameManager : MonoBehaviour
             summary =
                 "Character: " + profile.displayName + "\n" +
                 "Money left: " + stats.Money + "   Total spent: " + stats.TotalSpent + "\n" +
-                "Energy: " + stats.Energy + "   Grade: " + stats.Grade + "   Mood: " + stats.Mood;
+                "Energy: " + stats.Energy + "   Grade: " + stats.FinalGrade + "   Mood: " + stats.Mood;
             if (sfx != null) sfx.Win();
         }
 

@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 //   Noon      -> Lunch: Cafeteria or Restaurant
 //   Evening   -> Dinner: Cafeteria, Restaurant or Home (commuter)
 //   Night     -> Today's event: a classmate with a "!" somewhere on campus,
-//                or the Classroom Building (midterm / final exams) / Administration Building (fees due)
+//                or an exam venue / Administration Building (fees due)
 //   Then go Home to sleep. Survive 30 days.
 //
 // Everything (campus, player, camera, UI) is built in code, so the scene only needs
@@ -504,8 +504,7 @@ public class Campus3DGame : MonoBehaviour
         {
             case Milestones.Kind.LinearAlgebra:
             case Milestones.Kind.Programming: return CampusWorld.ComputerScience;
-            case Milestones.Kind.Calculus:
-            case Milestones.Kind.Final: return CampusWorld.Hall;
+            case Milestones.Kind.Calculus: return CampusWorld.Hall;
             default: return null;
         }
     }
@@ -520,8 +519,7 @@ public class Campus3DGame : MonoBehaviour
         {
             case Milestones.Kind.LinearAlgebra:
             case Milestones.Kind.Calculus:
-            case Milestones.Kind.Programming:
-            case Milestones.Kind.Final:   ev = Milestones.Exam(milestone, stats); where = world.Get(ExamVenue(milestone)); break;
+            case Milestones.Kind.Programming: ev = Milestones.Exam(milestone, stats); where = world.Get(ExamVenue(milestone)); break;
             case Milestones.Kind.Tuition: ev = Milestones.Tuition(profile);   where = world.Get(CampusWorld.Admin); break;
             default:
                 ev = database.DrawFollowUp(flags);   // yesterday's choices come back to haunt you
@@ -629,7 +627,6 @@ public class Campus3DGame : MonoBehaviour
                 case Milestones.Kind.LinearAlgebra:
                 case Milestones.Kind.Calculus:
                 case Milestones.Kind.Programming:
-                case Milestones.Kind.Final:
                     text = "<b>今天有" + Milestones.Name(milestone) + "</b>\n前往" + eventPlace.displayName + "應考。";
                     break;
                 case Milestones.Kind.Tuition: text = "<b>今天是繳費日</b>\n前往" + eventPlace.displayName + "繳費。"; break;
@@ -863,7 +860,7 @@ public class Campus3DGame : MonoBehaviour
             string status = i < phaseIndex ? "  <color=#8A90A0>done</color>" : i == phaseIndex ? "  <color=#1B8F5A><b>now</b></color>" : "";
             snap.todayPlan.Add(Clock(ph.hour) + "   " + ph.label + status);
         }
-        for (int d = day + 1; d <= totalDays && snap.upcoming.Count < 3; d++)
+        for (int d = day + 1; d <= totalDays; d++)
         {
             var k = Milestones.Today(d, totalDays);
             if (k == Milestones.Kind.None) continue;
@@ -991,7 +988,6 @@ public class Campus3DGame : MonoBehaviour
             return;
         }
 
-        int finalGap = totalDays - day;
         int feeGap = Milestones.TuitionDay(totalDays) - day;
         var jamie = friends.Find(x => x.id == "jamie");
         if (jamie != null)
@@ -999,12 +995,10 @@ public class Campus3DGame : MonoBehaviour
             for (int gap = 1; gap <= 3; gap += 2)
             {
                 var exam = Milestones.Today(day + gap, totalDays);
-                if (Milestones.IsMidterm(exam))
+                if (Milestones.IsExam(exam))
                     Msg(jamie.name, Milestones.Name(exam) + "還有 " + gap + " 天。想一起複習的話，可以來圖書館階梯找我。", jamie.look.ShirtColor);
             }
         }
-        if (jamie != null && (finalGap == 3 || finalGap == 1))
-            Msg(jamie.name, "Finals in " + finalGap + (finalGap == 1 ? " day" : " days") + ". You've got this. Get some sleep!", jamie.look.ShirtColor);
         if (feeGap == 2)
             Msg("CCU Admin", "Reminder: fees are due in 2 days. Please come to the Administration Building.", new Color(0.2f, 0.45f, 0.8f));
 
@@ -1684,39 +1678,50 @@ public class Campus3DGame : MonoBehaviour
             if (!string.IsNullOrEmpty(outcome.sets)) flags.Add(outcome.sets);
         }
 
-        // exams: outcomes are always (aced, passed, failed)
-        if (todaysEvent != null && outcome != null && (todaysEvent.id == "final_exam" || todaysEvent.id.StartsWith("midterm_")))
-        {
-            run.examsTaken++;
-            int result = System.Array.IndexOf(choice.outcomes, outcome);
-            if (result == 0) { run.examsAced++; Unlock("ace"); }
-            else if (result == choice.outcomes.Length - 1) run.examsFailed++;
-        }
-
         // chain flag (optional)
         if (!string.IsNullOrEmpty(choice.sets) && (choice.setChance <= 0 || Random.Range(0, 100) < choice.setChance))
             flags.Add(choice.sets);
 
         clock += 1f;   // the event takes about an hour
-        RefreshUI();
-        ClearEventMarker();
 
         string fail = stats.CheckFail();
-        // midterms and the final are graded right away: below 60 and the game ends early
-        bool isExam = todaysEvent != null && (todaysEvent.id == "final_exam" || todaysEvent.id.StartsWith("midterm_"));
+        int? examGrade = null;
+        bool isExam = todaysEvent != null && Milestones.IsExam(Milestones.Today(day, totalDays));
         if (fail == null && isExam)
         {
-            fail = stats.GradeCheck(todaysEvent.title);
-            if (fail != null && outcome != null && !string.IsNullOrEmpty(outcome.text)) fail = outcome.text + "\n" + fail;
+            run.examsTaken++;
+            fail = stats.CompleteExam(todaysEvent.title);
+            if (fail == null)
+            {
+                examGrade = stats.LastExamGrade;
+                if (outcome != null && outcome == choice.outcomes[0])
+                {
+                    run.examsAced++;
+                    Unlock("ace");
+                }
+            }
+            else
+            {
+                run.examsFailed++;
+                if (outcome != null && !string.IsNullOrEmpty(outcome.text))
+                    fail = outcome.text + "\n" + fail;
+            }
         }
+        RefreshUI(examGrade);
+        ClearEventMarker();
         if (fail != null) { CloseCard(); ShowEnding(fail); return; }
 
-        if (outcome != null && !string.IsNullOrEmpty(outcome.text))
+        if (examGrade.HasValue || (outcome != null && !string.IsNullOrEmpty(outcome.text)))
         {
-            string body = outcome.text;
-            string effectLine = EffectText.Format(outcome.effect, ui.cardUI.resultGainColor, ui.cardUI.resultLossColor);
-            if (effectLine != "") body += "\n\n" + effectLine;
-            ui.cardUI.ShowResult(ResultTitle(outcome.effect), body, () => { CloseCard(); AdvancePhase(); });
+            string body = outcome != null ? outcome.text : "";
+            if (outcome != null)
+            {
+                string effectLine = EffectText.Format(outcome.effect, ui.cardUI.resultGainColor, ui.cardUI.resultLossColor);
+                if (effectLine != "") body += "\n\n" + effectLine;
+            }
+            if (examGrade.HasValue) body += "\n\n" + Milestones.PassedExamText(examGrade.Value);
+            string title = examGrade.HasValue ? "考試及格" : ResultTitle(outcome.effect);
+            ui.cardUI.ShowResult(title, body.Trim(), () => { CloseCard(); AdvancePhase(); });
         }
         else
         {
@@ -1829,12 +1834,13 @@ public class Campus3DGame : MonoBehaviour
 
     // ------------------------------------------------------------------ UI
 
-    void RefreshUI()
+    void RefreshUI(int? examGrade = null)
     {
         string text = profile.displayName + "   Day " + Mathf.Min(day, totalDays) + " / " + totalDays;
         var ph = Current;
         if (ph != null) text += "   " + Clock(clock) + " " + ph.label;
-        string countdown = Milestones.Countdown(day, totalDays);
+        bool todayCompleted = examGrade.HasValue || (ph != null && ph.kind == "sleep");
+        string countdown = Milestones.Countdown(day, totalDays, todayCompleted);
         if (countdown != "") text += "   |   " + countdown;
         ui.dayText.text = text;
 
@@ -1849,7 +1855,7 @@ public class Campus3DGame : MonoBehaviour
             if (dMoney != 0 && sfx != null) sfx.Coin();
             if (dMoney != 0) ui.phone.AddTransaction(string.IsNullOrEmpty(moneyReason) ? "Other" : moneyReason, dMoney, Stamp());
             int dEnergy = stats.Energy - shownEnergy;
-            int dGrade = stats.Grade - shownGrade;
+            int dGrade = (examGrade ?? stats.Grade) - shownGrade;
             int dMood = stats.Mood - shownMood;
 
             ui.moneyBar.PopDelta(dMoney);
@@ -1903,7 +1909,8 @@ public class Campus3DGame : MonoBehaviour
 
     int ComputeScore(bool survived, int daysLived)
     {
-        int score = daysLived * 10 + stats.Grade * 3 + stats.Mood * 2 + stats.Energy + stats.Money / 200;
+        int grade = survived ? stats.FinalGrade : stats.Grade;
+        int score = daysLived * 10 + grade * 3 + stats.Mood * 2 + stats.Energy + stats.Money / 200;
         if (survived) score += 200;
         foreach (var f in friends) score += f.friendship / 5;   // friends are worth up to +20 each
         return Mathf.Max(0, score);
@@ -1924,6 +1931,7 @@ public class Campus3DGame : MonoBehaviour
         ui.endingPanel.SetActive(true);
 
         bool survived = failReason == null;
+        int finalGrade = survived ? stats.FinalGrade : stats.Grade;
         int daysLived = survived ? totalDays : Mathf.Min(day, totalDays);
         int score = ComputeScore(survived, daysLived);
 
@@ -1944,9 +1952,9 @@ public class Campus3DGame : MonoBehaviour
         if (survived)
         {
             Unlock("survivor");
-            if (stats.Grade >= 90) Unlock("honor");
+            if (finalGrade >= 90) Unlock("honor");
             if (stats.Money >= 10000) Unlock("saver");
-            if (run.examsTaken >= 4 && run.examsFailed == 0) Unlock("no_retakes");
+            if (run.examsTaken > 0 && run.examsTaken >= Milestones.ExamCount(totalDays) && run.examsFailed == 0) Unlock("no_retakes");
             if (sfx != null) sfx.Win();
         }
         else
@@ -1963,7 +1971,7 @@ public class Campus3DGame : MonoBehaviour
         string summary = "<i>" + ending.epilogue + "</i>\n\n";
         if (!survived) summary += failReason + "  (day " + daysLived + ")\n";
         summary += profile.displayName + "   Money NT$" + stats.Money + " (spent " + stats.TotalSpent + ")   Energy " + stats.Energy +
-                   "   Grade " + stats.Grade + "   Mood " + stats.Mood;
+                   "   Grade " + finalGrade + "   Mood " + stats.Mood;
 
         var fs = new List<string>();
         foreach (var f in friends) fs.Add(f.name + " " + f.friendship);
@@ -2302,7 +2310,7 @@ public class Campus3DGame : MonoBehaviour
         if (kb.f4Key.wasPressedThisFrame) DemoJumpTo(CampusWorld.Qilixiang, "Da Chi Street");
     }
 
-    // F7: skip ahead to the evening of the next exam (midterms, then the final) and stand at the exam hall.
+    // F7: skip ahead to the evening of the next scheduled exam and stand at its venue.
     // The days in between are skipped, not played: only the morning of the exam day itself happens.
     void DemoNextExam()
     {
@@ -2313,7 +2321,7 @@ public class Campus3DGame : MonoBehaviour
         for (int d = day; d <= totalDays; d++)
         {
             var kind = Milestones.Today(d, totalDays);
-            if (!Milestones.IsMidterm(kind) && kind != Milestones.Kind.Final) continue;
+            if (!Milestones.IsExam(kind)) continue;
             if (d == day && phaseIndex >= eventIndex) continue;   // today's exam is already done
             target = d;
             exam = kind;

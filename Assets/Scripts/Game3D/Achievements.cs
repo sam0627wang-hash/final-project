@@ -19,7 +19,7 @@ public static class Achievements
     {
         new Def("first_day",   "Freshman",            "Finish your first day."),
         new Def("survivor",    "Made It!",            "Survive all 30 days."),
-        new Def("honor",       "Honor Student",       "Finish the month with Grade 90 or more."),
+        new Def("honor",       "Honor Student",       "Finish the month with a final exam Grade of 90 or more."),
         new Def("ace",         "Exam Ace",            "Ace an exam."),
         new Def("no_retakes",  "No Retakes",          "Pass every exam without failing one."),
         new Def("bookworm",    "Library Regular",     "Study at the library 5 times."),
@@ -193,8 +193,8 @@ public static class Endings
         }
         bool hasFriends = friends.Count > 0;
 
-        if (s.Grade >= 85 && s.Mood >= 70 && s.Money >= 5000 && best >= 80) return Get("life_winner");
-        if (s.Grade >= 90) return Get("honor_roll");
+        if (s.FinalGrade >= 85 && s.Mood >= 70 && s.Money >= 5000 && best >= 80) return Get("life_winner");
+        if (s.FinalGrade >= 90) return Get("honor_roll");
         if (hasFriends && lowest >= 60) return Get("campus_star");
         if (run.poolWins >= 6) return Get("pool_legend");
         if (s.Money >= Mathf.Max(8000, Mathf.RoundToInt(p.money * 0.6f))) return Get("frugal");
