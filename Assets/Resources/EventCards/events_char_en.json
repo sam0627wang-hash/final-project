@@ -20,11 +20,11 @@
     },
     {
       "id": "x_c01", "only": "commuter",
-      "title": "Bus Delay", "text": "Your bus is delayed and you're about to miss your first class.",
+      "title": "Bus Delay", "text": "The last bus home is delayed, and you still have reading for tomorrow's class.",
       "choices": [
         { "label": "Take a taxi", "effect": { "money": -250, "mood": 3 } },
-        { "label": "Run for it", "effect": { "energy": -12 } },
-        { "label": "Skip class", "effect": { "grade": -8, "mood": 3 } }
+        { "label": "Walk to another stop", "effect": { "energy": -12 } },
+        { "label": "Forget the reading", "effect": { "grade": -8, "mood": 3 } }
       ]
     },
     {

@@ -545,6 +545,18 @@ public class Campus3DGame : MonoBehaviour
         }
     }
 
+    // Some cards only make sense in the right situation
+    bool EventFitsToday(GameEvent ev)
+    {
+        switch (ev.id)
+        {
+            case "e014": return hasScooter;   // Flat Tire: you need an e-bike of your own
+            case "y05":                        // Surprise Rain: only on a rainy day, and only without an umbrella
+                return weather != null && WeatherSystem.HasRain(weather.Today) && !hasUmbrella;
+            default: return true;
+        }
+    }
+
     // Picks today's event (same rules as the original) and decides where it happens.
     void PrepareEvent()
     {
@@ -558,6 +570,12 @@ public class Campus3DGame : MonoBehaviour
             case Milestones.Kind.Programming: ev = Milestones.Exam(milestone, stats); where = world.Get(ExamVenue(milestone)); break;
             default:
                 ev = database.DrawFollowUp(flags);   // yesterday's choices come back to haunt you
+                // draw again (a few times) if the card doesn't make sense today
+                for (int tries = 0; ev == null && tries < 8; tries++)
+                {
+                    ev = database.Draw();
+                    if (ev != null && !EventFitsToday(ev)) ev = null;
+                }
                 if (ev == null) ev = database.Draw();
                 if (ev != null)
                 {
@@ -1741,6 +1759,9 @@ public class Campus3DGame : MonoBehaviour
         // chain flag (optional)
         if (!string.IsNullOrEmpty(choice.sets) && (choice.setChance <= 0 || Random.Range(0, 100) < choice.setChance))
             flags.Add(choice.sets);
+
+        // Surprise Rain: the umbrella you buy there is a real one
+        if (todaysEvent != null && todaysEvent.id == "y05" && choice.label == "Buy an umbrella") hasUmbrella = true;
 
         clock += 1f;   // the event takes about an hour
 

@@ -9,14 +9,6 @@
       ]
     },
     {
-      "id": "e002", "title": "Midterm Week", "text": "Three midterms are coming next week and you haven't started studying.",
-      "choices": [
-        { "label": "Pull all-nighters", "effect": { "grade": 15, "energy": -25, "mood": -10 } },
-        { "label": "Review a bit", "effect": { "grade": 8, "energy": -10 } },
-        { "label": "Trust luck", "effect": { "grade": -15, "mood": 5 } }
-      ]
-    },
-    {
       "id": "e003", "title": "New Bubble Tea", "text": "A new bubble tea drink downstairs costs NT$65, and your classmates are lining up.",
       "choices": [
         { "label": "Buy one", "effect": { "money": -65, "mood": 8 } },
@@ -24,7 +16,7 @@
       ]
     },
     {
-      "id": "e004", "title": "Rent Hike", "text": "Your landlord says rent goes up NT$500 per month starting next month.",
+      "id": "e004", "only": "renter", "title": "Rent Hike", "text": "Your landlord says rent goes up NT$500 per month starting next month.",
       "choices": [
         { "label": "Accept", "effect": { "money": -500, "mood": -5 } },
         { "label": "Split with roommate", "effect": { "money": -250, "mood": -5, "energy": -5 } },
@@ -40,9 +32,9 @@
       ]
     },
     {
-      "id": "e006", "title": "Part-Time Gig", "text": "A classmate refers you to a weekend restaurant job: NT$190/hour, 8 hours total.",
+      "id": "e006", "only": "worker", "title": "Part-Time Gig", "text": "A classmate refers you to a weekend restaurant job: NT$200/hour, 8 hours total.",
       "choices": [
-        { "label": "Take the job", "effect": { "money": 1520, "energy": -20, "mood": -5 } },
+        { "label": "Take the job", "effect": { "money": 1600, "energy": -20, "mood": -5 } },
         { "label": "Just rest", "effect": { "energy": 10, "mood": 5 } }
       ]
     },
@@ -71,14 +63,6 @@
       ]
     },
     {
-      "id": "e010", "title": "Lunch Time", "text": "You're hungry at noon. A cafeteria meal is NT$80; a set meal at a restaurant outside is NT$150.",
-      "choices": [
-        { "label": "Cafeteria", "effect": { "money": -80, "energy": 3 } },
-        { "label": "Eat out", "effect": { "money": -150, "energy": 5, "mood": 5 } },
-        { "label": "Instant noodles", "effect": { "money": -30, "energy": -5 } }
-      ]
-    },
-    {
       "id": "e011", "title": "Concert Tickets", "text": "Your favorite singer announces a concert. The cheapest ticket is NT$2,800.",
       "choices": [
         { "label": "Grit and buy", "effect": { "money": -2800, "mood": 30 } },
@@ -86,10 +70,10 @@
       ]
     },
     {
-      "id": "e012", "title": "Roll Call", "text": "It's an 8 a.m. class. You stayed up late last night and your alarm is ringing.",
+      "id": "e012", "title": "Roll Call", "text": "Tomorrow's 8 a.m. class takes roll call, and you're still wide awake tonight.",
       "choices": [
-        { "label": "Get up", "effect": { "grade": 5, "energy": -10 } },
-        { "label": "Keep sleeping", "effect": { "grade": -8, "energy": 15 } }
+        { "label": "Set three alarms", "effect": { "grade": 5, "energy": -10 } },
+        { "label": "Plan to sleep in", "effect": { "grade": -8, "energy": 15 } }
       ]
     },
     {
@@ -108,15 +92,7 @@
       ]
     },
     {
-      "id": "e015", "title": "Scholarship", "text": "The department announces a NT$5,000 scholarship. You need a transcript and a personal statement.",
-      "choices": [
-        { "label": "Apply seriously", "effect": { "money": 3000, "energy": -15, "mood": 5 } },
-        { "label": "Rush it", "effect": { "money": 500, "energy": -5 } },
-        { "label": "Skip it", "effect": { } }
-      ]
-    },
-    {
-      "id": "e016", "title": "Noisy Dorm", "text": "Your neighbor is throwing a party at midnight, and you have an exam tomorrow.",
+      "id": "e016", "title": "Noisy Dorm", "text": "Your neighbor is throwing a party at midnight, and you have an early class tomorrow.",
       "choices": [
         { "label": "Confront them", "effect": { "mood": -8, "energy": -8 } },
         { "label": "Use earplugs", "effect": { "energy": -12, "grade": -3 } },
@@ -138,7 +114,7 @@
       ]
     },
     {
-      "id": "e019", "title": "Textbooks", "text": "New semester textbooks: new NT$900, used NT$400, e-book NT$250.",
+      "id": "e019", "title": "Textbooks", "text": "Your professor says the textbook is needed for the next exam: new NT$900, used NT$400, e-book NT$250.",
       "choices": [
         { "label": "Buy new", "effect": { "money": -900, "grade": 8 } },
         { "label": "Buy used", "effect": { "money": -400, "grade": 5 } },

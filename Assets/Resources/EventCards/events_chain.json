@@ -92,8 +92,8 @@
       "id": "y90", "requires": "sleepless", "title": "Zombie Mode", "text": "Last night's gaming session is catching up with you. You can barely keep your eyes open.",
       "choices": [
         { "label": "Coffee and push on", "effect": { "money": -60, "energy": -5, "grade": 2 } },
-        { "label": "Nap in class", "effect": { "grade": -6, "energy": 10 } },
-        { "label": "Skip class and sleep", "effect": { "grade": -10, "energy": 20, "mood": 3 } }
+        { "label": "Doze over homework", "effect": { "grade": -6, "energy": 10 } },
+        { "label": "Skip homework and sleep", "effect": { "grade": -10, "energy": 20, "mood": 3 } }
       ]
     },
     {
@@ -110,19 +110,6 @@
         { "label": "Buy cold medicine", "effect": { "money": -120, "energy": 4 } },
         { "label": "Sleep it off", "effect": { "energy": 6, "grade": -3 } },
         { "label": "Keep going", "effect": { "energy": -10 } }
-      ]
-    },
-    {
-      "id": "y93", "requires": "late_fee", "title": "Late Fee", "text": "The office charges a late fee because you delayed your payment.",
-      "choices": [
-        { "label": "Pay it", "effect": { "money": -300, "mood": -3 } },
-        {
-          "label": "Argue for a waiver", "effect": { "energy": -5 },
-          "outcomes": [
-            { "chance": 35, "text": "They waive the fee. Phew.", "effect": { "mood": 5 } },
-            { "chance": 65, "text": "No luck. You pay the fee anyway.", "effect": { "money": -300, "mood": -5 } }
-          ]
-        }
       ]
     }
   ]
