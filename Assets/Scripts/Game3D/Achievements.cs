@@ -178,6 +178,14 @@ public static class Endings
 
     // Every ending this month qualifies for. A Game Over gives exactly one; surviving gives each
     // ending whose condition you met, or just "ordinary" if none of them.
+    // Everything you had to spend this month: starting money plus wages earned. Saving Master and the
+    // money part of the score compare what is left with this, so the Working Student's wages don't count
+    // as "saving" (see Tools/balance_sim.py for the simulation behind this rule).
+    public static int SavingsBase(CharacterProfile p, RunRecord run)
+    {
+        return Mathf.Max(1, p.money + (run != null ? run.workHours * p.hourlyWage : 0));
+    }
+
     public static List<EndingInfo> PickAll(StatsModel s, CharacterProfile p, RunRecord run, IList<CampusFriend> friends, bool survived)
     {
         var list = new List<EndingInfo>();
@@ -202,7 +210,7 @@ public static class Endings
         if (s.FinalGrade >= 85 && s.Mood >= 70 && s.Money >= 5000 && best >= 80) list.Add(Get("life_winner"));
         if (s.FinalGrade >= 90) list.Add(Get("honor_roll"));
         if (hasFriends && lowest >= 60) list.Add(Get("campus_star"));
-        if (s.Money >= Mathf.RoundToInt(p.money * 0.6f)) list.Add(Get("frugal"));   // kept 60% of your starting money
+        if (s.Money >= Mathf.RoundToInt(SavingsBase(p, run) * 0.6f)) list.Add(Get("frugal"));   // kept 60% of the money you had
         if (run.workHours >= 100) list.Add(Get("workaholic"));
         if (s.Energy < 25 || s.Mood < 30) list.Add(Get("burnt_out"));
         if (list.Count == 0) list.Add(Get("ordinary"));

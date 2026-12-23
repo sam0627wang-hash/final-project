@@ -37,7 +37,7 @@ public class CharacterProfile
             {
                 id = "renter", displayName = "Renter",
                 description = "Lives away from home. Pays for every meal, but has total freedom.",
-                money = 20000, energy = 80, grade = 40, mood = 65,
+                money = 22000, energy = 80, grade = 40, mood = 65,
                 dailyEnergyCost = 2, homeMeals = false,
                 hourlyWage = 0
             },
@@ -45,7 +45,7 @@ public class CharacterProfile
             {
                 id = "commuter", displayName = "Commuter",
                 description = "Lives with family. Home-cooked meals are free, but the commute is exhausting.",
-                money = 15000, energy = 70, grade = 40, mood = 75,
+                money = 17000, energy = 70, grade = 40, mood = 75,
                 dailyEnergyCost = 4, homeMeals = true, busFare = 50,
                 hourlyWage = 0
             },

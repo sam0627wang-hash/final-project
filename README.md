@@ -24,7 +24,7 @@ The player picks one of three students and must keep four stats in balance — *
 | 19:30 | Evening event |
 | 22:00 | Sleep |
 
-- **Three characters**: Renter (NT$20,000), Commuter (NT$15,000), Working Student (NT$5,000).
+- **Three characters**: Renter (NT$22,000), Commuter (NT$17,000), Working Student (NT$5,000).
 - **Three exams**: Linear Algebra (Day 10), Calculus (Day 20) and Programming (Day 30). Grade must reach 60 by each one.
 - **34 event cards**, three friends, billiards, daily weather, e-bike travel and a phone with a map and other apps.
 - **11 endings** (7 survival, 4 game over). Every survival ending you qualify for is unlocked at once, and a final score goes on a local leaderboard.
@@ -76,6 +76,7 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 | `Assets/Scripts/StatsModel.cs` | The four stats and exam checks |
 | `Assets/Resources/EventCards/*.json` | **Data set**: event cards (title, story, choices and their effects on the stats) |
 | `Assets/Resources/Campus3D/` | Character models and materials |
+| `Tools/balance_sim.py` | Balance simulation: plays 1,000 months per character and strategy (`python Tools/balance_sim.py Assets/Resources/EventCards`) |
 
 ### Team
 
@@ -111,7 +112,7 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 | 19:30 | 晚間事件 |
 | 22:00 | 睡覺 |
 
-- **三個角色**：租屋族（NT$20,000）、通勤族（NT$15,000）、打工學生（NT$5,000）。
+- **三個角色**：租屋族（NT$22,000）、通勤族（NT$17,000）、打工學生（NT$5,000）。
 - **三場考試**：第 10 天線性代數、第 20 天微積分、第 30 天程式設計，每場成績都要達到 60。
 - **34 張事件卡**，還有三位朋友、撞球、每日天氣、電動車，以及有地圖等 App 的手機。
 - **11 種結局**（存活 7 種、Game Over 4 種）。符合條件的存活結局會全部一起解鎖，最後的分數會記錄在排行榜。
@@ -163,6 +164,7 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 | `Assets/Scripts/StatsModel.cs` | 四項數值與考試判定 |
 | `Assets/Resources/EventCards/*.json` | **資料集**：事件卡（標題、故事、選項與對數值的影響） |
 | `Assets/Resources/Campus3D/` | 角色模型與材質 |
+| `Tools/balance_sim.py` | 平衡模擬：每個角色、每種玩法各跑 1,000 個月（`python Tools/balance_sim.py Assets/Resources/EventCards`） |
 
 ### 組員分工
 

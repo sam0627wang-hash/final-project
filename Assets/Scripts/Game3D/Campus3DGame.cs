@@ -1991,9 +1991,9 @@ public class Campus3DGame : MonoBehaviour
     int ComputeScore(bool survived, int daysLived)
     {
         int grade = survived ? stats.FinalGrade : stats.Grade;
-        // Money counts against what you started with, so the three characters compete fairly
-        // (Renter NT$20,000 vs Working Student NT$5,000): keeping it all = 50, doubling it = 100 (max).
-        int start = Mathf.Max(1, profile.money);
+        // Money counts against everything you had to spend (starting money + wages earned), so a rich start
+        // or a lot of shifts don't win by themselves: keeping it all = 50, doubling it = 100 (max).
+        int start = Achievements.SavingsBase(profile, run);
         int moneyScore = Mathf.RoundToInt(Mathf.Clamp((float)stats.Money / start, 0f, 2f) * 50f);
         int score = daysLived * 10 + grade * 3 + stats.Mood * 2 + stats.Energy + moneyScore;
         if (survived) score += 200;
@@ -2546,9 +2546,9 @@ public class Campus3DGame : MonoBehaviour
         stats.Grade = perfect ? 95 : 65;
         stats.Mood = perfect ? 85 : preset == 1 ? 20 : 60;
         stats.Energy = perfect ? 80 : preset == 1 ? 15 : 60;
-        stats.Money = perfect ? profile.money : Mathf.RoundToInt(profile.money * 0.3f);
         foreach (var f in friends) f.friendship = perfect ? 85 : 30;
         run.workHours = perfect ? 100 : 10;
+        stats.Money = perfect ? Achievements.SavingsBase(profile, run) : Mathf.RoundToInt(profile.money * 0.3f);
         ShowEnding(null);
     }
 
