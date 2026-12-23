@@ -30,7 +30,11 @@ The player picks one of three students and must keep four stats in balance — *
 - **11 endings** (7 survival, 4 game over). Every survival ending you qualify for is unlocked at once, and a final score goes on a local leaderboard.
 - The CCU campus and Big Eat Street are built in 3D entirely by code when the game starts.
 
-### How to run
+### Download and play (Windows)
+
+Download `CCU_Campus_Life_Windows.zip` from the [latest release](https://github.com/sam0627wang-hash/final-project/releases/latest), unzip it, and run `CCU Campus Life.exe` in the `CCU Campus Life` folder. No Unity installation is needed. If Windows SmartScreen appears, click **More info → Run anyway**.
+
+### How to run in Unity
 
 1. Install **Unity 6000.3.29f1** (Unity 6) through Unity Hub.
 2. Clone the repository and switch to the `feature/ai-development` branch:
@@ -76,6 +80,7 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 | `Assets/Scripts/StatsModel.cs` | The four stats and exam checks |
 | `Assets/Resources/EventCards/*.json` | **Data set**: event cards (title, story, choices and their effects on the stats) |
 | `Assets/Resources/Campus3D/` | Character models and materials |
+| `Assets/Scripts/Editor/WindowsBuild.cs` | Menu **Final Project → Build Windows (zip)**: builds the game and packs the release zip |
 | `Tools/balance_sim.py` | Balance simulation: plays 1,000 months per character and strategy (`python Tools/balance_sim.py Assets/Resources/EventCards`) |
 
 ### Team
@@ -118,7 +123,11 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 - **11 種結局**（存活 7 種、Game Over 4 種）。符合條件的存活結局會全部一起解鎖，最後的分數會記錄在排行榜。
 - 中正大學校園和大吃街都是遊戲啟動時用程式碼建出來的 3D 場景。
 
-### 執行方式
+### 下載直接玩（Windows）
+
+到 [最新版 Release](https://github.com/sam0627wang-hash/final-project/releases/latest) 下載 `CCU_Campus_Life_Windows.zip`，解壓縮後執行 `CCU Campus Life` 資料夾裡的 `CCU Campus Life.exe`，不需要安裝 Unity。若出現 Windows SmartScreen，按「其他資訊 → 仍要執行」。
+
+### 用 Unity 開啟專案
 
 1. 用 Unity Hub 安裝 **Unity 6000.3.29f1**（Unity 6）。
 2. 下載專案並切換到 `feature/ai-development` 分支：
@@ -164,6 +173,7 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 | `Assets/Scripts/StatsModel.cs` | 四項數值與考試判定 |
 | `Assets/Resources/EventCards/*.json` | **資料集**：事件卡（標題、故事、選項與對數值的影響） |
 | `Assets/Resources/Campus3D/` | 角色模型與材質 |
+| `Assets/Scripts/Editor/WindowsBuild.cs` | 選單 **Final Project → Build Windows (zip)**：打包遊戲並壓縮成 Release 用的 zip |
 | `Tools/balance_sim.py` | 平衡模擬：每個角色、每種玩法各跑 1,000 個月（`python Tools/balance_sim.py Assets/Resources/EventCards`） |
 
 ### 組員分工
