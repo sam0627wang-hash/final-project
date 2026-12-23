@@ -1993,7 +1993,7 @@ public class Campus3DGame : MonoBehaviour
         int grade = survived ? stats.FinalGrade : stats.Grade;
         // Money counts against everything you had to spend (starting money + wages earned), so a rich start
         // or a lot of shifts don't win by themselves: keeping it all = 50, doubling it = 100 (max).
-        int start = Achievements.SavingsBase(profile, run);
+        int start = Endings.SavingsBase(profile, run);
         int moneyScore = Mathf.RoundToInt(Mathf.Clamp((float)stats.Money / start, 0f, 2f) * 50f);
         int score = daysLived * 10 + grade * 3 + stats.Mood * 2 + stats.Energy + moneyScore;
         if (survived) score += 200;
@@ -2548,7 +2548,7 @@ public class Campus3DGame : MonoBehaviour
         stats.Energy = perfect ? 80 : preset == 1 ? 15 : 60;
         foreach (var f in friends) f.friendship = perfect ? 85 : 30;
         run.workHours = perfect ? 100 : 10;
-        stats.Money = perfect ? Achievements.SavingsBase(profile, run) : Mathf.RoundToInt(profile.money * 0.3f);
+        stats.Money = perfect ? Endings.SavingsBase(profile, run) : Mathf.RoundToInt(profile.money * 0.3f);
         ShowEnding(null);
     }
 
