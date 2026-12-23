@@ -82,10 +82,10 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 
 | Member | Main responsibilities |
 |---|---|
-| 馮千華 | Report, 3D modeling |
-| 王彥翔 | Report, game design |
-| 游子寬 | Report |
-| 林歆育 | Report |
+| 馮千華 | Report, game design, 3D modeling |
+| 王彥翔 | Report, game design, 3D modeling |
+| 游子寬 | Report, game design |
+| 林歆育 | Report, game design |
 
 ### Credits
 
@@ -170,10 +170,10 @@ Follow the objective panel in the top-left and the yellow markers to the next de
 
 | 組員 | 主要負責 |
 |---|---|
-| 馮千華 | 報告、3D 建模 |
-| 王彥翔 | 報告、遊戲設計 |
-| 游子寬 | 報告 |
-| 林歆育 | 報告 |
+| 馮千華 | 報告、遊戲設計、3D 建模 |
+| 王彥翔 | 報告、遊戲設計、3D 建模 |
+| 游子寬 | 報告、遊戲設計 |
+| 林歆育 | 報告、遊戲設計 |
 
 ### 致謝
 
